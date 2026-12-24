@@ -1,0 +1,23 @@
+{
+  "bundle": {
+    "resources": [
+      "../LICENSE",
+      "../THIRD_PARTY_NOTICES.md",
+      "../engine/config.yaml",
+      "../engine/pyproject.toml",
+      "../engine/uv.lock",
+      "../engine/run_pipeline.py",
+      "../engine/shot_split_pyscenedetect.py",
+      "../engine/mix_shots.py",
+      "../engine/make_preview.py",
+      "../engine/video_tools.py",
+      "../engine/delivery.py",
+      "../engine/pipeline_config.py",
+      "../engine/fission.py",
+      "../sidecars/.keep",
+      "../sidecars/aarch64-apple-darwin/*.zip",
+      "../tools/ffmpeg/bin/ffmpeg",
+      "../tools/ffmpeg/bin/ffprobe"
+    ]
+  }
+}

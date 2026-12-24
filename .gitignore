@@ -1,0 +1,51 @@
+# 依赖
+node_modules/
+.venv/
+engine/.venv/
+
+# Rust 构建产物
+src-tauri/target/
+
+# 前端构建产物
+dist/
+
+# Python 构建产物
+dist-engine/
+build-engine/
+bin/
+__pycache__/
+engine/__pycache__/
+*.pyc
+*.pyo
+
+# uv 缓存
+.uv-cache/
+engine/.uv-cache/
+
+# 输出
+.env
+.env.*
+outputs/
+release/
+
+# 大文件二进制（本地保留，不提交）
+tools/ffmpeg/bin/ffmpeg
+tools/ffmpeg/bin/ffprobe
+tools/ffmpeg/bin/ffmpeg.exe
+tools/ffmpeg/bin/ffprobe.exe
+
+# sidecar 构建产物（CI 现场构建）
+sidecars/aarch64-apple-darwin/
+sidecars/x86_64-pc-windows-msvc/
+
+# 测试视频
+*.mp4
+/自动剪辑测试文件/
+
+# macOS
+.DS_Store
+
+# 编辑器
+.vscode/
+.idea/
+.playwright-mcp/

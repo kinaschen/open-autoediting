@@ -1,0 +1,24 @@
+# 自动切片与混剪默认配置
+# 这是最近调出来比较稳的一版：切片不过碎，混剪输出抖音竖屏。
+
+input_dir: .
+output_root: outputs
+batch_name: ""
+
+threshold: 50
+min_scene_len: 1.6
+merge_shorter_than: 2.0
+boundary_dedupe_frames: 5
+
+per_strategy: 20
+middle_count: 3
+body_count: 4
+min_duration: 16
+max_duration: 32
+min_clip_duration: 1.2
+min_sources: 2
+max_source_ratio: 0.75
+
+encoder: auto
+quality: balanced
+seed: 20260626
