@@ -7,7 +7,7 @@
 | 组件 | 当前记录 | 发布前检查 |
 | --- | --- | --- |
 | Windows FFmpeg、FFprobe | [Gyan 8.1.1 essentials](https://github.com/GyanD/codexffmpeg/releases/tag/8.1.1)，本地两个程序的 `-L` 均声明 GPL-3.0-or-later | 保留版权、许可全文、构建参数和对应源码的获取方式，核对所含第三方库及构建脚本 |
-| macOS FFmpeg、FFprobe | 项目记录为 arm64 6.0 和 n4.4.1 | 在 Mac 上核实实际二进制来源、摘要、版本和许可 |
+| macOS FFmpeg、FFprobe | [MotionHarness 1.0.0](https://www.npmjs.com/package/@motionharness/media-darwin-arm64/v/1.0.0)，arm64 9.0.2，GPL-2.0-or-later | 安装包随附 licenses/media 下的许可、构建记录、重建脚本和源码 |
 | Python 引擎 | CPython、PyInstaller、PySceneDetect、OpenCV、NumPy 等 | 核对解释器许可、PyInstaller 引导程序例外和随 wheel 分发的动态库。保留 cv2 的 LICENSE.txt 与 LICENSE-3RD-PARTY.txt |
 | 桌面端 | Tauri、Rust crates、前端依赖 | 核对实际链接和打包组件的版权声明、许可全文及 NOTICE 文件 |
 

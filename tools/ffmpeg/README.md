@@ -15,8 +15,9 @@ bin/ffprobe.exe
 
 ```text
 macOS:
-  ffmpeg 6.0 static arm64 build
-  ffprobe n4.4.1 darwin arm64 build
+  FFmpeg / FFprobe 9.0.2 static arm64
+  @motionharness/media-darwin-arm64@1.0.0
+  bash scripts/setup_ffmpeg_mac.sh
 
 Windows:
   ffmpeg 8.1.1 essentials build

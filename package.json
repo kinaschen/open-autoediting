@@ -11,11 +11,11 @@
     "check:version": "node scripts/bump-version.js --check",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc && vite build",
-    "build:engine:mac-arm64": "uv --project engine run python scripts/build_engine.py --target aarch64-apple-darwin",
+    "build:engine:mac-arm64": "uv --project engine run --frozen python scripts/build_engine.py --target aarch64-apple-darwin",
     "build:engine:windows-x64": "uv --project engine run python scripts/build_engine.py --target x86_64-pc-windows-msvc",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "tauri:build:mac-arm64": "tauri build --target aarch64-apple-darwin --config src-tauri/tauri.mac-arm64.conf.json && bash scripts/patch_macos_locale.sh",
+    "tauri:build:mac-arm64": "bash scripts/build_mac.sh",
     "tauri:build:windows-x64": "tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.win-x64.conf.json && mkdir -p release && cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe release/",
     "release:windows": "bash scripts/build_windows_release.sh",
     "release:windows:local": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows_local.ps1"

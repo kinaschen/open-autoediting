@@ -61,13 +61,13 @@ Python 引擎版本在 `engine/pyproject.toml` 中独立维护。安装包文件
 - Rust stable 和 `aarch64-apple-darwin` target
 - Python 3.9+
 - uv
-- 项目内存在可执行的 `tools/ffmpeg/bin/ffmpeg` 和 `ffprobe`
+- 首次构建需要从 npm 下载约 94 MB 的媒体工具包。开发时可单独运行 `bash scripts/setup_ffmpeg_mac.sh`。
 
 安装依赖并构建：
 
 ```bash
 npm install
-uv --project engine --cache-dir engine/.uv-cache sync
+uv --project engine --cache-dir engine/.uv-cache sync --frozen
 npm run build:engine:mac-arm64
 npm run tauri:build:mac-arm64
 ```
@@ -76,9 +76,9 @@ npm run tauri:build:mac-arm64
 
 1. PyInstaller 生成 macOS arm64 `video-engine`。
 2. sidecar 压缩到 `sidecars/aarch64-apple-darwin/video-engine.zip`。
-3. Tauri 构建 `.app` 和原始 DMG。
-4. `scripts/patch_macos_locale.sh` 注入简体中文 locale。
-5. 最终 DMG 写入 `release/`。
+3. 构建脚本校验媒体工具包的 SHA-512，安装 ARM64 版 FFmpeg 和 FFprobe，并准备许可与源码。
+4. Tauri 合并 Info.plist，打包 zh-Hans.lproj 并签名。默认使用本机临时签名，可通过 APPLE_SIGNING_IDENTITY 指定证书。
+5. 应用通过 codesign 严格验证后，脚本用 hdiutil 将应用和 Applications 快捷方式打包为 DMG，写入 `release/`。
 
 主要产物：
 

@@ -350,10 +350,10 @@ PYTHONPATH=engine uv --project engine run --frozen --python 3.12 python -m unitt
 
 ## 打包
 
-macOS arm64：
+macOS arm64 构建会自动准备 FFmpeg 和 FFprobe。首次构建需要联网，开发时也可单独运行 `bash scripts/setup_ffmpeg_mac.sh`。
 
 ```bash
-uv --project engine --cache-dir engine/.uv-cache sync
+uv --project engine --cache-dir engine/.uv-cache sync --frozen
 npm run build:engine:mac-arm64
 npm run tauri:build:mac-arm64
 ```
