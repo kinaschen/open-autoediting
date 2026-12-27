@@ -25,14 +25,14 @@ open-autoediting 在本地完成镜头检测、切片、批量混剪和裂变。
 - 选择、拖拽、移除和清空 MP4。
 - 保存最近一次输出目录。
 - 有效输入自动写入本地存储。切片和混剪共享素材、输出目录、切片参数。裂变使用独立目录，提交任务时读取公共编码和画质。
-- 监听策略条件未匹配事件并渲染黄色 Warning Alert 卡片。
+- 由 `src/taskPanel.ts` 根据处理结果和日志识别策略不匹配，展示调整建议。
 - 用独立策略卡片解释两类混剪，并允许分别启用和设置目标数量。
 - 调用 Tauri command。
 - 监听 `pipeline-log` 事件并更新处理弹层。
 - 汇总 FFmpeg 进度并提供任务取消按钮。
 - 展示完成状态、复制日志和打开输出目录。
 
-界面没有使用前端框架，`render()` 直接生成页面 HTML，事件在每次渲染后重新绑定。
+界面没有使用前端框架，`render()` 直接生成页面 HTML，主表单事件由应用根节点代理。视频控件在渲染后通过 `bindVideoControls()` 绑定。
 
 ### Tauri / Rust
 
@@ -47,7 +47,7 @@ collect_input_videos  扫描文件和目录，去重并筛选 MP4
 cancel_pipeline       终止当前 Python/FFmpeg 任务树
 generate_thumbnails   调用 FFmpeg 生成素材缩略图
 system_overview       检测本机处理器和显卡
-probe_encoder         调用视频引擎试编码
+probe_encoder         返回通过试编码的编码器列表（按自动选择优先级排序）
 get_disk_free_space   查询可用磁盘空间
 open_dir              用 Finder (/usr/bin/open) 或 ShellExecuteW 打开结果目录
 ```
@@ -63,6 +63,17 @@ open_dir              用 Finder (/usr/bin/open) 或 ShellExecuteW 打开结果�
 - 把处理引擎放入独立进程组，并支持跨平台终止整个任务树。
 - 从 Python stdout 中解析批次、shots 和 mixes 路径。
 - 解析每种策略的目标与实际生成数量，供前端展示完整或部分完成状态。
+
+### 两条跨层调用链
+
+| 功能 | 前端 | Rust | 引擎 |
+| --- | --- | --- | --- |
+| 智能切片 | `src/tasks.ts` 提交 `PipelineRequest.smartSplit` | `models.rs` 映射到 `smart_split`，为真时追加 `--smart-split` | `run_pipeline.py` 为每条输入创建独立参数，调用 `smart_scenes()` |
+| 编码器检测 | `src/system.ts` 打开通用设置时调用 `probe_encoder` | `commands/pipeline.rs` 解析 JSON 数组为 `Vec<String>` | `--probe-encoders` 调用 `available_encoders()`，逐个执行 FFmpeg 试编码 |
+
+旧请求缺少 `smartSplit` 时，Rust 按手动模式处理。桌面端全新配置默认开启。升级时，`src/state.ts` 只把旧版标准组合（50、1.6 秒、2 秒、5 帧）迁移到智能推荐，其他已保存的切片参数沿用手动模式。
+
+`system_overview` 提供 CPU 和显卡信息。下拉框以实际试编码结果为准，`auto` 由界面补充。前端在当前会话复用检测结果，点击“重新检测”会重新获取硬件信息并启动新的引擎进程。成功返回的列表不含原选项时，保存为自动选择。调用失败则保留原配置。空数组表示没有任何编码器通过检测。旧命令 `--probe-encoder` 只返回一个字符串，不可与列表接口混用。
 
 ### Python 流水线
 
@@ -83,17 +94,9 @@ open_dir              用 Finder (/usr/bin/open) 或 ShellExecuteW 打开结果�
 
 入口：`engine/shot_split_pyscenedetect.py`
 
-职责：
+智能模式依次执行候选切点检测和场景连续性判断。精细、粗略和手动模式按画面变化检测，使用不同的阈值和间隔。两条路径共用短片段合并、导出和边界去重。算法、适用范围和复现命令见[切片算法与调试](scene-detection.md)。
 
-- 使用 PySceneDetect 检测镜头。
-- 手动模式在检测不到边界时降低阈值，再使用 adaptive 兜底。
-- 合并过短片段。
-- 智能模式固定最小间隔为 1 秒，按单条视频的候选切点密度选择阈值，对候选点两侧各采样三帧，结合背景色块、配色和 OpenCV 人脸检测过滤同场景跳剪。短片段合并与边界去重由用户控制。
-- 用 FFmpeg 精确导出切片。
-- 检查相邻切片边界重复帧。
-- 输出 `scenes.json` 和 `scenes.csv`。
-
-一键流水线传入 `no_keyframes=True`，所以不会生成关键帧。直接运行切片脚本时默认会生成 `keyframes/`。
+流水线设置 `no_keyframes=True`。独立切片脚本默认生成 `keyframes/`、`scenes.csv` 和 `scenes.json`。桌面端默认只交付 MP4。
 
 ### 混剪
 
@@ -198,7 +201,7 @@ Tauri 把资源目录中的内容准备到 App Data：
 
 - 只接受 MP4 输入。
 - 混剪输出为 `1080×1920`。裂变界面支持 `9:16` 和 `16:9`，默认短边为 1080。命令行还可用 `--target-width 720` 选择 720 短边。
-- 桌面端不开放随机种子和底层切片参数。
+- 桌面端可在高级设置中调整灵敏度、最小切点间隔、短片段合并和边界去重。随机种子与检测器类型不在界面中开放。
 - macOS 仅支持 arm64，Windows 仅支持 x86_64。
-- 安装包没有 macOS 签名和 notarization。
+- macOS 默认使用临时签名，未使用 Developer ID 签名或公证。
 - Python 单元测试和 FFmpeg 无音轨集成测试位于 `engine/tests/`；桌面安装和平台行为仍需按真机测试计划验证。

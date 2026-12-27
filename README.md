@@ -4,9 +4,9 @@
 
 open-autoediting 是一款本地 MP4 视频处理工具。桌面端使用 Tauri，视频处理由 Python、PySceneDetect 和 FFmpeg 完成。安装后可离线使用，无需配置 API 密钥。
 
-当前版本：`0.7.1`
+源码版本：`0.7.1`
 
-普通用户请直接阅读：[《open-autoediting 用户使用指南》](docs/user-guide.md)。
+[使用指南](docs/user-guide.md) · [开发与调试](CONTRIBUTING.md) · [架构](docs/architecture.md) · [切片算法](docs/scene-detection.md) · [测试计划](docs/test-plan.md) · [打包与发布](docs/packaging.md)
 
 支持平台：
 
@@ -24,7 +24,7 @@ Windows: x86_64
 - 实时显示处理日志和混剪渲染百分比。
 - 支持在处理弹层中取消正在运行的任务。
 - 自动生成素材缩略图。
-- 策略条件未匹配时高亮黄色 Warning Banner 指引调整参数，告别误报错。
+- 素材不满足混剪条件时，提示调整时长、片段数或来源限制。
 - 参数修改自动保存在本机，编码器和画质由三种模式共享。
 - 根据编码器、质量档和 CPU 核数动态安排 1～4 个并行任务。
 - 混剪输出为 `1080×1920` 竖屏，横屏素材等比缩放后补边。裂变可以选择竖屏或横屏。
@@ -39,7 +39,7 @@ Windows: x86_64
 TypeScript 界面
   → Tauri / Rust 参数校验与进程调度
   → Python 视频引擎
-  → PySceneDetect 检测镜头
+  → PySceneDetect 检测候选切点，智能模式再检查场景连续性
   → FFmpeg 导出切片
   → 组合策略筛选
   → FFmpeg 输出竖屏混剪
@@ -69,7 +69,7 @@ TypeScript 界面
 桌面端默认参数：
 
 ```text
-smart_split: true
+smart_split: true  # 桌面请求中的 smartSplit，命令行使用 --smart-split
 merge_shorter_than: 0
 boundary_dedupe_frames: 0
 strategy1_enabled: true
@@ -85,7 +85,6 @@ min_sources: 2
 max_source_ratio: 0.75
 encoder: auto
 quality: quality
-cache: false
 seed: 20260626
 ```
 
@@ -112,9 +111,11 @@ cd open-autoediting
 同步前端和 Python 依赖：
 
 ```bash
-npm install
-uv --project engine --cache-dir engine/.uv-cache sync
+npm ci
+uv --project engine --cache-dir engine/.uv-cache sync --locked --python 3.12
 ```
+
+首次运行桌面端前，按[开发指南](CONTRIBUTING.md)准备平台对应的 FFmpeg 和引擎。只调试切片算法可直接使用下面的 Python 入口。
 
 开发模式：
 
@@ -148,14 +149,14 @@ uv --project engine --cache-dir engine/.uv-cache run python engine/run_pipeline.
   --output-root outputs
 ```
 
-只切片、不生成混剪：
+按桌面端的智能推荐方式切片，跳过混剪：
 
 ```bash
 uv --project engine --cache-dir engine/.uv-cache run python engine/run_pipeline.py \
   --config engine/config.yaml \
   --input video_a.mp4 video_b.mp4 \
   --output-root outputs \
-  --split-only
+  --split-only --smart-split
 ```
 
 配置优先级为：
@@ -178,7 +179,7 @@ uv --project engine --cache-dir engine/.uv-cache run python engine/run_pipeline.
 
 ## 切片规则
 
-命令行加上 `--smart-split` 可启用智能推荐。手动模式使用 PySceneDetect `ContentDetector`，命令行默认值如下：
+桌面端默认启用智能推荐。命令行需显式添加 `--smart-split`，此时不使用手动阈值和最小间隔。详见[切片算法与调试](docs/scene-detection.md)。手动模式使用 PySceneDetect `ContentDetector`，命令行默认值如下：
 
 ```text
 threshold: 50
@@ -294,10 +295,17 @@ uv --project engine --cache-dir engine/.uv-cache run python \
 ```text
 macOS:          h264_videotoolbox → libx264
 Windows:        h264_nvenc → h264_amf → h264_qsv → libx264
-其他情况:       libx264
+其他平台:       h264_nvenc → h264_qsv → libx264
 ```
 
 自动模式会先做短视频编码探测。硬件编码失败时，实际切片或混剪也会用相同参数重试 `libx264`。所有 H.264 输出显式使用 `yuv420p`。
+
+可在仓库根目录单独验证本机能力。第一条命令返回通过试编码的编码器列表，第二条返回自动模式的首选项或 `unavailable`。
+
+```bash
+uv --project engine run --locked python engine/run_pipeline.py --probe-encoders
+uv --project engine run --locked python engine/run_pipeline.py --probe-encoder
+```
 
 质量档：
 
@@ -341,7 +349,7 @@ macOS / Bash
 PYTHONPATH=engine uv --project engine run --frozen --python 3.12 python -m unittest discover -s engine/tests -v
 ```
 
-测试覆盖素材目录碰撞、自动续号、本次素材隔离、旧结果清理、无有效组合错误、JSON/CSV 报告和无音轨混剪。
+CI 在执行 Rust 检查前会构建目标平台的引擎资源。测试覆盖场景连续性、切片边界、编码器探测、素材目录碰撞、自动续号、本次素材隔离、旧结果清理、无有效组合错误、JSON/CSV 报告和无音轨混剪。
 
 ## 打包
 
@@ -359,6 +367,10 @@ npm run release:local
 | --- | --- |
 | macOS ARM64 | `release/open-autoediting_<version>_aarch64.dmg` |
 | Windows x64 | `release/混剪工具箱_<version>_x64-setup.exe` |
+
+### 只推送代码
+
+在本地 `main` 上执行 `git push --no-follow-tags origin main`。这会触发常规检查，不会上传本地版本标签或创建 Release。源码版本、Git 标签和公开安装包可能处于不同阶段。
 
 ### GitHub Actions 双平台发版
 
@@ -378,7 +390,7 @@ npm run release:desktop
 
 ### 切片太碎或太粗
 
-阈值越低越容易产生切点，越高切得越粗。先以默认值 `50` 为基线，每次调整 5 左右，同时结合 `merge_shorter_than` 检查结果。
+同一段讲解被切得太碎时，先选“智能推荐”。需要拆出动作跳剪或不足 1 秒的镜头时选“精细”。手动调参时，先检查最小切点间隔和短片段合并，再调整灵敏度。
 
 ### 混剪数量少于设置值
 

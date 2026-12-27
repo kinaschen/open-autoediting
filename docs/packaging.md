@@ -42,15 +42,24 @@ tools/ffmpeg/bin/
 
 ## 版本管理
 
-发布前核对 `package.json`、`package-lock.json` 和 `src-tauri/Cargo.toml` 的桌面版本号。修改版本后检查 Git 差异，确认锁文件与版本提交一致。
+| 目的 | 操作 | 结果 |
+| --- | --- | --- |
+| 校验源码版本 | `npm run check:version` | 比较 package.json 版本与 Rust、Python 项目及其锁文件 |
+| 本机试包 | `npm run release:local` | 使用工作区内容，输出到 `release/` |
+| 只同步代码 | `git push --no-follow-tags origin main` | 更新远端 main，触发 Checks，本地标签不随分支推送 |
+| 构建双平台草稿 | 手动运行 Desktop Release，或推送匹配版本的标签 | 使用远端代码，上传安装包和校验文件 |
+| 正式公开 | 在 GitHub Releases 核对草稿后手动发布 | 对外提供该版本下载 |
+
+进入下一个补丁版本时，在干净的工作区运行以下命令。只做文档更新或本地编译时无需升版。
 
 ```bash
-node -p "require('./package.json').version"
-rg '^version = ' src-tauri/Cargo.toml engine/pyproject.toml
+npm version patch --no-git-tag-version
+npm run check:version
 git status --short
+git diff HEAD -- package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock engine/pyproject.toml engine/uv.lock
 ```
 
-Python 引擎版本在 `engine/pyproject.toml` 中独立维护。安装包文件名使用桌面版本号。
+npm 更新 `package.json` 和 `package-lock.json`。项目的 `version` 脚本调用 `scripts/bump-version.js`，同步并暂存 Cargo 和 Python 的四个版本文件。检查六个文件，更新 README、使用指南和 CHANGELOG，再提交。不要在只想推送分支时运行远程打包脚本。
 
 ## 本地打包当前平台
 
@@ -70,8 +79,8 @@ Python 引擎版本在 `engine/pyproject.toml` 中独立维护。安装包文件
 安装依赖并构建：
 
 ```bash
-npm install
-uv --project engine --cache-dir engine/.uv-cache sync --frozen
+npm ci
+uv --project engine --cache-dir engine/.uv-cache sync --frozen --python 3.12
 npm run build:engine:mac-arm64
 npm run tauri:build:mac-arm64
 ```
@@ -114,14 +123,37 @@ npm.cmd run release:windows:local
 将 `.github/workflows/release.yml` 合入默认分支后，任选一种方式触发 Desktop Release。
 
 - 在 Actions 页面手动运行，选择已推送的分支。
-- 推送版本标签，例如版本为 0.6.7 时运行 `git tag v0.6.7 && git push origin v0.6.7`。标签必须与 package.json 一致。
+- 推送形如 `v<版本>` 的标签。工作流检查名称是否与该提交的 `package.json` 一致。只在本地创建标签不会触发工作流。
 - 使用已登录的新版 GitHub CLI 和 Bash 运行 `npm run release:desktop`，等待完成并下载两个安装包至 `release/`。`npm run release:windows` 只下载 EXE，仍构建两个平台。两条命令均使用当前分支的远端提交。
+
+发版前可用下列只读命令核对目标，尤其是已经在本地打过标签的版本。
+
+```bash
+tag="v$(node -p "require('./package.json').version")"
+git log -1 --oneline
+git tag --list "$tag"
+git ls-remote origin refs/heads/main "refs/tags/$tag"
+```
+
+如果本地已有标签，用 `git show --no-patch "$tag"` 检查目标。只有确定要发版时才推送该标签。已有远端标签指向其他提交时，先核对版本和提交，不要直接强推。手动运行同版本草稿也会检查标签指向。
 
 工作流先执行 `npm run check:version`，然后用 Windows x64 和 macOS ARM64 分别构建引擎、验证启动并打包。Mac 使用临时签名，未公证。各平台的 Actions 构建产物保留 1 天，公开仓库的构建产物在草稿发布前也可被有读取权限的用户下载。
 
 GitHub Release 中的 Windows 安装包使用 `open-autoediting_<version>_x64-setup.exe`，避免中文文件名在上传时被截断。本地构建和 Actions 构建产物仍使用中文名。
 
 两边成功后，工作流使用 GitHub 自带令牌创建或更新同版本草稿，上传 EXE、DMG 和各自的 `.sha256` 文件。若已有同名标签指向其他提交，或版本已经发布，工作流会停止。检查安装包和发布说明后，在 GitHub Releases 手动发布。
+
+### 核对草稿附件
+
+在仓库根目录执行 `gh release view "$tag" --json isDraft,assets --jq '[.isDraft,.assets[].name]'`。应有一个 DMG、一个 EXE 和两份同名 `.sha256`。重跑使用同名覆盖，旧文件名的附件可能残留。下载到空目录核对，避免和本地测试包混淆。
+
+```bash
+out=$(mktemp -d)
+gh release download "$tag" --dir "$out"
+(cd "$out" && shasum -a 256 -c ./*.sha256)
+```
+
+`npm run release:desktop` 下载的是当前工作流的 Actions 构建产物，不包含 Release 的校验文件。核验草稿时应使用草稿附件中的英文 EXE 文件名。
 
 ## 发包前检查
 
@@ -147,13 +179,13 @@ cargo check --manifest-path src-tauri/Cargo.toml
 4. 切片、混剪和裂变都能完成，无音轨 MP4 可以正常切片。
 5. 中文路径、特殊字符文件名和日志显示正常。
 6. 打开输出文件夹指向本次真实输出。
-7. 硬件编码失败时能回退到 `libx264`。
+7. 自动模式下硬件编码失败时能回退到 `libx264`。
 
 ## 常见问题
 
 ### macOS 应用被 Gatekeeper 拦截
 
-当前包没有签名和公证。内部测试可右键打开；正式发布必须配置 Developer ID、签名和 notarization。
+默认测试包有临时签名，未使用 Developer ID 签名或公证。可用 `hdiutil verify <DMG路径>` 检查镜像，挂载后用 `codesign --verify --deep --strict <应用路径>` 校验应用完整性。两项检查均不代表已通过 Apple 公证。
 
 ### Windows 构建缺少 `link.exe`
 
