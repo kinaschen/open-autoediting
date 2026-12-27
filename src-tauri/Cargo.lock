@@ -2300,7 +2300,7 @@ dependencies = [
 
 [[package]]
 name = "open-autoediting"
-version = "0.7.1"
+version = "0.7.5"
 dependencies = [
  "serde",
  "serde_json",

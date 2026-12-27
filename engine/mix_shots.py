@@ -387,17 +387,20 @@ def validate_mix_args(args):
     for name, value in numeric_values.items():
         if not math.isfinite(value):
             raise ValueError(f"参数 {name} 必须是有限数字。")
-    strategies = enabled_strategies(args)
-    if not strategies:
-        raise ValueError("请至少启用一种混剪策略。")
-    for strategy in strategies:
-        if strategy_target(args, strategy) <= 0:
-            strategy_name = "固定首尾" if strategy == 1 else "固定开头"
-            raise ValueError(f"{strategy_name}策略的生成条数必须大于 0。")
-    if 1 in strategies and args.middle_count <= 0:
-        raise ValueError("固定首尾策略的中间片段数必须大于 0。")
-    if 2 in strategies and args.body_count <= 0:
-        raise ValueError("固定开头策略的主体片段数必须大于 0。")
+    if getattr(args, "auto_mix_count", 0) < 0:
+        raise ValueError("智能混剪条数不能为负数。")
+    if not getattr(args, "auto_mix_count", 0):
+        strategies = enabled_strategies(args)
+        if not strategies:
+            raise ValueError("请至少启用一种混剪策略。")
+        for strategy in strategies:
+            if strategy_target(args, strategy) <= 0:
+                strategy_name = "固定首尾" if strategy == 1 else "固定开头"
+                raise ValueError(f"{strategy_name}策略的生成条数必须大于 0。")
+        if 1 in strategies and args.middle_count <= 0:
+            raise ValueError("固定首尾策略的中间片段数必须大于 0。")
+        if 2 in strategies and args.body_count <= 0:
+            raise ValueError("固定开头策略的主体片段数必须大于 0。")
     if args.min_duration <= 0 or args.max_duration <= 0:
         raise ValueError("最短和最长成片时长必须大于 0。")
     if args.min_duration > args.max_duration:
@@ -516,17 +519,83 @@ def clean_stale_staging_dirs(output_dir):
             shutil.rmtree(path)
 
 
+def smart_sequence(rng, strategy, base, pool, args):
+    fixed = [base[0], base[-1]] if strategy == 1 else [base[0]]
+    duration = sum(c["duration"] for c in fixed)
+    if duration >= args.max_duration:
+        return None
+    blocked = {c["path"] for c in fixed}
+    groups = {}
+    for clip in pool:
+        if clip["path"] not in blocked:
+            groups.setdefault(clip["source_id"], []).append(clip)
+    for group in groups.values():
+        rng.shuffle(group)
+
+    # 优先补足用得少的来源，保留最近一次满足全部条件的前缀。
+    counts = Counter(c["source_id"] for c in fixed)
+    target = rng.uniform(args.min_duration, args.max_duration)
+    body = []
+    valid = 0
+    while groups:
+        source = min(groups, key=lambda key: (counts[key], rng.random()))
+        clip = groups[source].pop()
+        if not groups[source]:
+            del groups[source]
+        if round(duration + clip["duration"], 3) > args.max_duration:
+            continue
+        body.append(clip)
+        duration += clip["duration"]
+        counts[source] += 1
+        if (round(duration, 3) >= args.min_duration and len(counts) >= args.min_sources
+                and max(counts.values()) / (len(fixed) + len(body)) <= args.max_source_ratio):
+            valid = len(body)
+            if duration >= target:
+                break
+    if valid:
+        return [fixed[0], *body[:valid], *fixed[1:]]
+    return None
+
+
+def plan_smart(rng, bases, middle, after_open, args):
+    plans = {1: [], 2: []}
+    seen = set()
+    # 目标条数很大、素材不足时，连续多轮没有新方案就停止。
+    last_success = -1
+    stall_limit = max(2 * len(bases), args.max_attempts)
+    for attempt in range(args.auto_mix_count * args.max_attempts):
+        if attempt - last_success > stall_limit:
+            break
+        strategy = 1 + attempt % 2
+        base = bases[(attempt // 2) % len(bases)]
+        pool = middle if strategy == 1 else after_open
+        sequence = smart_sequence(rng, strategy, base, pool, args)
+        if sequence_rejection_reason(sequence, seen, args.min_duration, args.max_duration,
+                                     args.min_sources, args.max_source_ratio):
+            continue
+        seen.add(sequence_key(sequence))
+        last_success = attempt
+        plans[strategy].append(sequence)
+        if len(seen) == args.auto_mix_count:
+            break
+    if len(seen) < args.auto_mix_count:
+        log(f"warning: 智能混剪只找到 {len(seen)}/{args.auto_mix_count} 条符合条件的组合。")
+    return plans
+
+
 def mix_from_args(args):
     validate_mix_args(args)
-    strategies = enabled_strategies(args)
+    automatic = getattr(args, "auto_mix_count", 0)
+    strategies = [] if automatic else enabled_strategies(args)
     requested_by_strategy = {
         strategy: strategy_target(args, strategy)
         for strategy in strategies
     }
-    requested_total = sum(requested_by_strategy.values())
+    requested_total = automatic or sum(requested_by_strategy.values())
     log(f"mix_requested: {requested_total}")
-    log(f"strategy1_requested: {requested_by_strategy.get(1, 0)}")
-    log(f"strategy2_requested: {requested_by_strategy.get(2, 0)}")
+    if not automatic:
+        log(f"strategy1_requested: {requested_by_strategy.get(1, 0)}")
+        log(f"strategy2_requested: {requested_by_strategy.get(2, 0)}")
     rng = random.Random(args.seed)
     sources = expand_sources(args.sources)
     log(f"混剪素材目录：{len(sources)} 个")
@@ -548,9 +617,7 @@ def mix_from_args(args):
     all_after_open = [clip for clips in source_clips.values() for clip in clips if clip["role"] != "open"]
     log(f"可用素材目录：{len(source_clips)} 个")
     log(f"可用切片素材：{sum(len(clips) for clips in source_clips.values())} 个")
-    if 1 in strategies and not all_middle:
-        raise ValueError("固定首尾策略至少需要一个可用的中间切片。")
-    infeasible_strategies = validate_generation_feasibility(
+    infeasible_strategies = {} if automatic else validate_generation_feasibility(
         source_clips,
         all_middle,
         all_after_open,
@@ -567,6 +634,7 @@ def mix_from_args(args):
     seen = set()
     base_items = list(source_clips.items())
     jobs = []
+    plans = plan_smart(rng, list(source_clips.values()), all_middle, all_after_open, args) if automatic else {}
     for strategy in strategies:
         strategy_name = "固定首尾" if strategy == 1 else "固定开头"
         if strategy in infeasible_strategies:
@@ -605,16 +673,21 @@ def mix_from_args(args):
                 continue
             created += 1
             seen.add(sequence_key(sequence))
-            source_name = base_clips[0]["source"]
-            source_file_name = slugify(source_name)
-            label = "strategy1_fixed_open_close" if strategy == 1 else "strategy2_fixed_open_free_body"
-            output_path = output_dir / f"{label}_{created:02d}_{source_file_name}.mp4"
-            jobs.append((strategy, created, target_count, source_name, sequence, output_path))
+            plans.setdefault(strategy, []).append(sequence)
 
         if created < target_count:
             log(f"warning: “{strategy_name}”策略只生成了 {created}/{target_count} 条。")
             if rejections:
                 log(f"warning: 未通过条件的主要原因：{rejection_summary(rejections)}。")
+
+    for strategy, sequences in plans.items():
+        target_count = len(sequences) if automatic else requested_by_strategy[strategy]
+        for created, sequence in enumerate(sequences, 1):
+            source_name = sequence[0]["source"]
+            source_file_name = slugify(source_name)
+            label = "strategy1_fixed_open_close" if strategy == 1 else "strategy2_fixed_open_free_body"
+            output_path = output_dir / f"{label}_{created:02d}_{source_file_name}.mp4"
+            jobs.append((strategy, created, target_count, source_name, sequence, output_path))
 
     if not jobs:
         raise ValueError(
@@ -672,6 +745,7 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Generate mixed videos from shot clips.")
     parser.add_argument("sources", nargs="+", type=Path, help="Shot directories, or a parent directory of shot dirs.")
     parser.add_argument("-o", "--output", type=Path, default=Path("mixed_videos"))
+    parser.add_argument("--auto-mix-count", type=int, default=0)
     parser.add_argument("--per-strategy", type=int, default=8, help="Videos per strategy.")
     parser.add_argument("--strategy1-enabled", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--strategy2-enabled", action=argparse.BooleanOptionalAction, default=True)

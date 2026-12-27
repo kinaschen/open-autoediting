@@ -41,10 +41,12 @@ function validation() {
     }
   }
   if (store.mode === "mix") {
-    if (!config.strategy1Enabled && !config.strategy2Enabled) return ["strategy1Enabled", "请至少启用一种混剪策略。"];
+    if (!config.smartMix && !config.strategy1Enabled && !config.strategy2Enabled) return ["strategy1Enabled", "请至少启用一种混剪策略。"];
     if (config.minDuration > config.maxDuration) return ["maxDuration", "最长成片不能短于最短成片。"];
     if (config.inputVideos.length && config.minSources > config.inputVideos.length)
-      return ["minSources", `只有 ${config.inputVideos.length} 个视频，请增加素材或降低最少来源数。`];
+      return ["", `混剪至少需要 ${config.minSources} 个来源，请再添加 ${config.minSources - config.inputVideos.length} 个视频。`];
+    if (config.inputVideos.length && config.inputVideos.length * config.maxSourceRatio < 1)
+      return ["maxSourceRatio", "请提高单来源占比上限，或添加更多视频。"];
   }
   return [];
 }
@@ -95,6 +97,7 @@ function refresh() {
 function render() {
   const listOffset = app.querySelector(".video-list")?.scrollTop ?? 0;
   const paramOffset = app.querySelector(".param-body")?.scrollTop ?? 0;
+  const mixOpen = app.querySelector<HTMLDetailsElement>(".mix-advanced")?.open;
   const advancedOpen = app.querySelector<HTMLDetailsElement>(".advanced-split")?.open;
   const expanded = app.querySelector<HTMLDetailsElement>(".shared-split")?.open;
   const busy = store.running || store.importingVideos;
@@ -104,6 +107,8 @@ function render() {
   bindVideoControls();
   const list = app.querySelector(".video-list");
   if (list) list.scrollTop = listOffset;
+  const mix = app.querySelector<HTMLDetailsElement>(".mix-advanced");
+  if (mix && mixOpen) mix.open = true;
   const split = app.querySelector<HTMLDetailsElement>(".shared-split");
   if (split) split.open = !!expanded;
   const advanced = app.querySelector<HTMLDetailsElement>(".advanced-split");
@@ -217,6 +222,12 @@ app.addEventListener("click", async (e) => {
     fission.aspectRatio = data.ratio;
     save();
   }
+  if (data.mixMode) {
+    config.smartMix = data.mixMode === "smart";
+    store.saveConfigToStorage();
+    render();
+    return;
+  }
   if (data.preset) {
     applyPreset(data.preset);
     store.saveConfigToStorage();
@@ -234,9 +245,9 @@ app.addEventListener("click", async (e) => {
   if (data.reset !== undefined) {
     if (store.mode === "split") applyPreset("智能推荐");
     if (store.mode === "mix") {
-      const { strategy1Enabled, strategy2Enabled, strategy1Count, strategy2Count, middleCount, bodyCount,
+      const { smartMix, mixCount, strategy1Enabled, strategy2Enabled, strategy1Count, strategy2Count, middleCount, bodyCount,
         minDuration, maxDuration, minSources, minClipDuration, maxSourceRatio } = pipelineDefaults;
-      Object.assign(config, { strategy1Enabled, strategy2Enabled, strategy1Count, strategy2Count, middleCount,
+      Object.assign(config, { smartMix, mixCount, strategy1Enabled, strategy2Enabled, strategy1Count, strategy2Count, middleCount,
         bodyCount, minDuration, maxDuration, minSources, minClipDuration, maxSourceRatio });
     }
     if (store.mode === "fission") Object.assign(fission, { middleCount: 3, maxVideos: 50, aspectRatio: "9:16" });

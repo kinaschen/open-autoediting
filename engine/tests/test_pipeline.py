@@ -1,3 +1,4 @@
+import random
 import subprocess
 import tempfile
 import unittest
@@ -123,6 +124,38 @@ class PipelineTests(unittest.TestCase):
         sequence = [first_clip, second_clip]
         self.assertTrue(mix_shots.has_enough_sources(sequence, 2))
         self.assertTrue(mix_shots.source_ratio_ok(sequence, 0.5))
+
+    def smart_plans(self, durations, **options):
+        args = mix_args([], self.root / "mixes", max_attempts=20, **options)
+        bases = [mix_shots.load_source(self.make_source(name, durations), 0.1, 0.1)
+                 for name in ("first", "second")]
+        middle = [c for base in bases for c in base if c["role"] == "middle"]
+        after_open = [c for base in bases for c in base if c["role"] != "open"]
+        return mix_shots.plan_smart(random.Random(args.seed), bases, middle, after_open, args)
+
+    def test_smart_mix_varies_length_without_relaxing_constraints(self):
+        plans = self.smart_plans((2.0,) * 10, auto_mix_count=16, min_duration=16,
+                                 max_duration=32, max_source_ratio=0.5)
+        sequences = plans[1] + plans[2]
+        self.assertEqual(len(sequences), 16)
+        self.assertGreater(len({len(seq) for seq in sequences}), 1)
+        seen = set()
+        for seq in sequences:
+            self.assertEqual(mix_shots.sequence_rejection_reason(seq, seen, 16, 32, 2, 0.5), "")
+            seen.add(mix_shots.sequence_key(seq))
+
+    def test_smart_mix_uses_free_body_when_no_middle_and_stops_at_unique_limit(self):
+        plans = self.smart_plans((2.0, 2.0), auto_mix_count=10, min_duration=4, max_duration=4)
+        self.assertEqual(plans[1], [])
+        self.assertEqual(len(plans[2]), 2)
+        self.assertTrue(all(len(seq) == 2 for seq in plans[2]))
+
+    def test_smart_mix_ignores_manual_switches_and_rejects_impossible_duration(self):
+        sources = [self.make_source(name) for name in ("first", "second")]
+        args = mix_args(sources, self.root / "mixes", strategy1_enabled=False,
+                        strategy2_enabled=False, auto_mix_count=2, max_duration=1)
+        with self.assertRaisesRegex(ValueError, "没有找到可用混剪方案"):
+            mix_shots.mix_from_args(args)
 
     def test_no_valid_jobs_has_clear_error_and_preserves_previous_output(self):
         first = self.make_source("first")

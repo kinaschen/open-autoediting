@@ -16,7 +16,7 @@ export async function runPipeline() {
     alert(store.mode === "split" ? "请先选择需要切片的视频，再选择输出文件夹。" : "请先选择需要混剪的视频，再选择输出文件夹。");
     return;
   }
-  if (store.mode === "mix" && !store.pipelineConfig.strategy1Enabled && !store.pipelineConfig.strategy2Enabled) {
+  if (store.mode === "mix" && !store.pipelineConfig.smartMix && !store.pipelineConfig.strategy1Enabled && !store.pipelineConfig.strategy2Enabled) {
     alert("请至少选择一种混剪策略。");
     return;
   }

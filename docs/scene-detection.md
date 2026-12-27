@@ -15,7 +15,7 @@
 
 ## 从候选切点到成品
 
-入口为 [shot_split_pyscenedetect.py](../engine/shot_split_pyscenedetect.py)。以下数值对应 0.7.1 的实现。
+入口为 [shot_split_pyscenedetect.py](../engine/shot_split_pyscenedetect.py)。以下数值对应 0.7.5 的实现。
 
 1. **提取变化分数**。智能模式用 PySceneDetect 计算逐帧内容差异。`local_cuts()` 在约前后各 0.2 秒的窗口中找局部峰值。相邻候选点距离不足时优先保留变化更大的点。
 2. **按视频选择阈值**。`smart_cuts()` 先以阈值 32 检测。候选密度达到每秒 0.5 个时沿用结果，达到 0.2 但不足 0.5 时用 40 重算，低于 0.2 时用 50 重算。重算复用分数。最小间隔为向上取整的每秒帧数，单段视频不会被强制按秒切开。

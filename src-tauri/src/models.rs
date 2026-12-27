@@ -13,6 +13,10 @@ pub struct PipelineRequest {
     pub min_scene_len: f64,
     pub merge_shorter_than: f64,
     pub boundary_dedupe_frames: u32,
+    #[serde(default)]
+    pub smart_mix: bool,
+    #[serde(default)]
+    pub mix_count: u32,
     pub strategy1_enabled: bool,
     pub strategy2_enabled: bool,
     pub strategy1_count: u32,

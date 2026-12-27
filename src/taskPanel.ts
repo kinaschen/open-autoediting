@@ -22,12 +22,15 @@ function taskIssue() {
   for (const [pattern, title, tip] of rules) {
     if (pattern.test(details)) return { title, tip, strategy: false };
   }
-  if (store.mode === "mix" && /混剪参数与当前素材不匹配|按当前片段数量组合后，时长无法落在|无法在指定时长/.test(details)) {
+  if (store.mode === "mix" && /没有找到可用混剪方案|过滤后只剩|混剪参数与当前素材不匹配|按当前片段数量组合后，时长无法落在|无法在指定时长/.test(details)) {
     return { title: "素材与混剪策略条件不匹配", tip: "请根据日志调整成片时长、片段数或来源限制，或导入更多素材。", strategy: true };
   }
 }
 
 function strategySummary(result: PipelineResult) {
+  if (result.requestedMixes && !result.strategy1Requested && !result.strategy2Requested) {
+    return `共 ${result.generatedMixes}/${result.requestedMixes} 条 · 固定首尾 ${result.strategy1Generated} · 固定开头 ${result.strategy2Generated}`;
+  }
   const items: string[] = [];
   if (result.strategy1Requested > 0) {
     items.push(`固定首尾 ${result.strategy1Generated}/${result.strategy1Requested}`);

@@ -10,6 +10,8 @@ export const pipelineDefaults = {
     minSceneLen: 1,
     mergeShorterThan: 0,
     boundaryDedupeFrames: 0,
+    smartMix: true,
+    mixCount: 16,
     strategy1Enabled: true,
     strategy2Enabled: true,
     strategy1Count: 8,
@@ -69,6 +71,11 @@ export class AppStore {
       const saved = localStorage.getItem(key);
       const values = saved ? JSON.parse(saved) : {};
       delete values.cache;
+      if (key === "savedPipelineConfig" && values.smartMix === undefined) {
+        const manual = ["strategy1Enabled", "strategy2Enabled", "strategy1Count", "strategy2Count",
+          "middleCount", "bodyCount"] as const;
+        values.smartMix = !manual.some(k => values[k] !== undefined && values[k] !== pipelineDefaults[k]);
+      }
       // Upgrade the old default only. Keep manually tuned settings on existing machines.
       if (key === "savedPipelineConfig" && values.smartSplit === undefined && values.threshold !== undefined) {
         const oldDefault = values.threshold === 50 && values.minSceneLen === 1.6 &&

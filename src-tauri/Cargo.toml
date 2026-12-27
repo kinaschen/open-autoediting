@@ -1,6 +1,6 @@
 [package]
 name = "open-autoediting"
-version = "0.7.1"
+version = "0.7.5"
 license = "MIT"
 description = "Desktop app for local MP4 shot splitting and batch remixing."
 authors = ["open-autoediting contributors"]

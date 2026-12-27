@@ -230,6 +230,11 @@ fn run_pipeline_blocking(
         .arg("--seed")
         .arg(request.seed.to_string());
 
+    if request.smart_mix && !request.split_only {
+        command
+            .arg("--auto-mix-count")
+            .arg(request.mix_count.to_string());
+    }
     if request.smart_split {
         command.arg("--smart-split");
     }
@@ -314,20 +319,26 @@ fn validate_request(request: &PipelineRequest) -> Result<(), String> {
     }
 
     if !request.split_only {
-        if !request.strategy1_enabled && !request.strategy2_enabled {
-            return Err("请至少选择一种混剪策略。".to_string());
-        }
-        if request.strategy1_enabled && request.strategy1_count == 0 {
-            return Err("策略一生成条数必须大于 0。".to_string());
-        }
-        if request.strategy2_enabled && request.strategy2_count == 0 {
-            return Err("策略二生成条数必须大于 0。".to_string());
-        }
-        if request.strategy1_enabled && request.middle_count == 0 {
-            return Err("策略一中间片段数必须大于 0。".to_string());
-        }
-        if request.strategy2_enabled && request.body_count == 0 {
-            return Err("策略二主体片段数必须大于 0。".to_string());
+        if request.smart_mix {
+            if request.mix_count == 0 {
+                return Err("生成条数必须大于 0。".to_string());
+            }
+        } else {
+            if !request.strategy1_enabled && !request.strategy2_enabled {
+                return Err("请至少选择一种混剪策略。".to_string());
+            }
+            if request.strategy1_enabled && request.strategy1_count == 0 {
+                return Err("策略一生成条数必须大于 0。".to_string());
+            }
+            if request.strategy2_enabled && request.strategy2_count == 0 {
+                return Err("策略二生成条数必须大于 0。".to_string());
+            }
+            if request.strategy1_enabled && request.middle_count == 0 {
+                return Err("策略一中间片段数必须大于 0。".to_string());
+            }
+            if request.strategy2_enabled && request.body_count == 0 {
+                return Err("策略二主体片段数必须大于 0。".to_string());
+            }
         }
         if request.min_duration <= 0.0 || request.max_duration <= 0.0 {
             return Err("成片时长必须大于 0 秒。".to_string());

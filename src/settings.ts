@@ -96,12 +96,23 @@ function strategy(first: boolean) {
 }
 
 function mixSettings() {
-  return `${strategy(true)}${strategy(false)}
-    <div class="group rules"><h3>成片规则</h3>
+  return `<div class="group">
+      <div class="segments">
+        <button type="button" data-mix-mode="smart" aria-pressed="${config.smartMix}">智能混剪</button>
+        <button type="button" data-mix-mode="manual" aria-pressed="${!config.smartMix}">手动设置</button>
+      </div>
+      <p>${config.smartMix ? "按成片时长自动搭配片段，素材不足时可能少于目标条数。" : "分别设置两种策略的生成条数和每条使用的片段数。"}</p>
+    </div>
+    ${config.smartMix ? field("mixCount","生成条数","条") : strategy(true) + strategy(false)}
+    <div class="group rules">
       <div class="pair">${field("minDuration","最短成片","秒",0.1,0.1)}${field("maxDuration","最长成片","秒",0.1,0.1)}</div>
+    </div>
+    <details class="mix-advanced"><summary>高级设置 <span>片段筛选与来源限制</span></summary>
+    <div class="group rules">
       <div class="pair">${field("minClipDuration","最短素材","秒",0,0.1)}${field("minSources","最少来源","个")}</div>
       ${field("maxSourceRatio","单来源片段占比上限","%",0.01,0.01)}
-    </div>
+      <p>跳过过短的片段。每个原视频算一个来源，占比按片段数量计算。</p>
+    </div></details>
     <details class="shared-split"><summary>切片设置 <span data-split-summary></span></summary>${splitSettings()}</details>`;
 }
 
@@ -116,7 +127,7 @@ function fissionSettings() {
 
 export function parameters() {
   return `<section class="card parameters">
-    <div class="card-header"><h2>${store.mode === "mix" ? "混剪策略" : store.mode === "split" ? "切片设置" : "裂变设置"}</h2>
+    <div class="card-header"><h2>${store.mode === "mix" ? "混剪设置" : store.mode === "split" ? "切片设置" : "裂变设置"}</h2>
       <button type="button" class="ghost reset" data-reset>恢复默认</button></div>
     <div class="param-body">${store.mode === "mix" ? mixSettings() : store.mode === "split" ? splitSettings() : fissionSettings()}</div>
     <div role="alert" id="validation"></div>
@@ -152,7 +163,7 @@ export function drawer() {
 
 export function summary() {
   if (store.mode === "fission") return `${fission.aspectRatio} ${fission.aspectRatio === "9:16" ? "竖屏" : "横屏"} · 中间 ${fission.middleCount} 个片段 · 最多生成 ${fission.maxVideos} 条`;
-  const count = (config.strategy1Enabled ? config.strategy1Count : 0) + (config.strategy2Enabled ? config.strategy2Count : 0);
+  const count = config.smartMix ? config.mixCount : (config.strategy1Enabled ? config.strategy1Count : 0) + (config.strategy2Enabled ? config.strategy2Count : 0);
   const detail = store.mode === "mix" ? `计划生成 ${count} 条 · ${config.minDuration}–${config.maxDuration} 秒`
     : `${presetName()}切片 · ${encoders[config.encoder]} · ${qualities[config.quality]}`;
   return `已选 ${config.inputVideos.length} 个视频 · ${detail}`;

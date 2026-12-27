@@ -90,6 +90,7 @@ def make_mixes(shot_dirs, mixes_dir, args):
         argparse.Namespace(
             sources=list(shot_dirs),
             output=mixes_dir,
+            auto_mix_count=getattr(args, "auto_mix_count", 0),
             per_strategy=args.per_strategy,
             strategy1_enabled=args.strategy1_enabled,
             strategy2_enabled=args.strategy2_enabled,
@@ -100,7 +101,7 @@ def make_mixes(shot_dirs, mixes_dir, args):
             min_duration=args.min_duration,
             max_duration=args.max_duration,
             min_clip_duration=args.min_clip_duration,
-            drop_last_shorter_than=1.2,
+            drop_last_shorter_than=args.min_clip_duration,
             min_sources=args.min_sources,
             max_source_ratio=args.max_source_ratio,
             max_attempts=100,
@@ -135,18 +136,21 @@ def validate_args(args, videos):
     if args.boundary_dedupe_frames < 0:
         raise ValueError("边界去重帧数不能为负数。")
     if not args.split_only:
-        if not args.strategy1_enabled and not args.strategy2_enabled:
-            raise ValueError("请至少启用一种混剪策略。")
-        strategy1_count = args.strategy1_count if args.strategy1_count is not None else args.per_strategy
-        strategy2_count = args.strategy2_count if args.strategy2_count is not None else args.per_strategy
-        if args.strategy1_enabled and strategy1_count <= 0:
-            raise ValueError("固定首尾策略的生成条数必须大于 0。")
-        if args.strategy2_enabled and strategy2_count <= 0:
-            raise ValueError("固定开头策略的生成条数必须大于 0。")
-        if args.strategy1_enabled and args.middle_count <= 0:
-            raise ValueError("固定首尾策略的中间片段数必须大于 0。")
-        if args.strategy2_enabled and args.body_count <= 0:
-            raise ValueError("固定开头策略的主体片段数必须大于 0。")
+        if getattr(args, "auto_mix_count", 0) < 0:
+            raise ValueError("智能混剪条数不能为负数。")
+        if not getattr(args, "auto_mix_count", 0):
+            if not args.strategy1_enabled and not args.strategy2_enabled:
+                raise ValueError("请至少启用一种混剪策略。")
+            strategy1_count = args.strategy1_count if args.strategy1_count is not None else args.per_strategy
+            strategy2_count = args.strategy2_count if args.strategy2_count is not None else args.per_strategy
+            if args.strategy1_enabled and strategy1_count <= 0:
+                raise ValueError("固定首尾策略的生成条数必须大于 0。")
+            if args.strategy2_enabled and strategy2_count <= 0:
+                raise ValueError("固定开头策略的生成条数必须大于 0。")
+            if args.strategy1_enabled and args.middle_count <= 0:
+                raise ValueError("固定首尾策略的中间片段数必须大于 0。")
+            if args.strategy2_enabled and args.body_count <= 0:
+                raise ValueError("固定开头策略的主体片段数必须大于 0。")
         if args.min_duration <= 0 or args.max_duration <= 0:
             raise ValueError("最短和最长成片时长必须大于 0。")
         if args.min_duration > args.max_duration:
@@ -185,6 +189,7 @@ def main():
     parser.add_argument("--min-scene-len", type=float)
     parser.add_argument("--merge-shorter-than", type=float)
     parser.add_argument("--boundary-dedupe-frames", type=int)
+    parser.add_argument("--auto-mix-count", type=int, default=0)
     parser.add_argument("--per-strategy", type=int)
     parser.add_argument("--strategy1-enabled", action=argparse.BooleanOptionalAction)
     parser.add_argument("--strategy2-enabled", action=argparse.BooleanOptionalAction)
@@ -239,7 +244,7 @@ def main():
     delivery = Delivery(batch_dir, args)
     seconds = 0
     if not args.split_only:
-        count = sum((getattr(args, f"strategy{i}_count") or args.per_strategy)
+        count = args.auto_mix_count or sum((getattr(args, f"strategy{i}_count") or args.per_strategy)
                     for i in (1, 2) if getattr(args, f"strategy{i}_enabled"))
         seconds = count * (args.min_duration + args.max_duration) / 2
     check_space(delivery.root, sum(path.stat().st_size for path in videos), seconds, args.quality)

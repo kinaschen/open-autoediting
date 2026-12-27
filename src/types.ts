@@ -10,6 +10,8 @@ export type PipelineRequest = {
   minSceneLen: number;
   mergeShorterThan: number;
   boundaryDedupeFrames: number;
+  smartMix: boolean;
+  mixCount: number;
   strategy1Enabled: boolean;
   strategy2Enabled: boolean;
   strategy1Count: number;

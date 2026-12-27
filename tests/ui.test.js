@@ -129,9 +129,16 @@ test("import, render progress in place, reopen task and remove inputs", async (t
   assert.equal(document.querySelectorAll(".video-item").length, videos.length);
   assert.equal(find(".mode-btn.active").dataset.mode, "mix");
   assert.equal(find("#threshold").value, "43");
+  assert.equal(find("#mixCount").value, "16");
+  assert.equal(find(".mix-advanced").open, false);
+  edit("#mixCount", "6");
+  assert.match(find("#summary").textContent, /生成 6 条/);
+  find('[data-mix-mode="manual"]').click();
   edit("#strategy1Count", "12");
   assert.match(find("#summary").textContent, /生成 20 条/);
   find("[data-reset]").click();
+  assert.equal(find("#mixCount").value, "16");
+  find('[data-mix-mode="manual"]').click();
   assert.equal(find("#strategy1Count").value, "8");
   assert.equal(find("#threshold").value, "43");
   assert.equal(find("#encoder").value, "libx264");
