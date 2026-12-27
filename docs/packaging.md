@@ -89,7 +89,7 @@ npm run tauri:build:mac-arm64
 ```text
 bin/aarch64-apple-darwin/video-engine/video-engine
 sidecars/aarch64-apple-darwin/video-engine.zip
-src-tauri/target/aarch64-apple-darwin/release/bundle/macos/open-autoediting.app
+src-tauri/target/aarch64-apple-darwin/release/bundle/macos/混剪工具箱.app
 release/open-autoediting_<version>_aarch64.dmg
 ```
 
