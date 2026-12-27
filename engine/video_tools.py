@@ -945,7 +945,7 @@ def edge_frames(input_path, edge, frame_count, size=64):
 
 
 def normalized_mse(left, right):
-    return sum((a - b) * (a - b) for a, b in zip(left, right)) / (len(left) * 255 * 255)
+    return sum((a - b) * (a - b) for a, b in zip(left, right, strict=False)) / (len(left) * 255 * 255)
 
 
 def detect_boundary_overlap(prev_clip, next_clip, max_frames=5, threshold=0.003):
@@ -955,7 +955,7 @@ def detect_boundary_overlap(prev_clip, next_clip, max_frames=5, threshold=0.003)
     limit = min(len(prev_frames), len(next_frames), max_frames)
     best = 0
     for count in range(1, limit + 1):
-        pairs = zip(prev_frames[-count:], next_frames[:count])
+        pairs = zip(prev_frames[-count:], next_frames[:count], strict=False)
         scores = [normalized_mse(left, right) for left, right in pairs]
         if scores and max(scores) <= threshold:
             best = count

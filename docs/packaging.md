@@ -72,7 +72,7 @@ npm 更新 `package.json` 和 `package-lock.json`。项目的 `version` 脚本�
 - Apple Silicon Mac
 - Node.js、npm
 - Rust stable 和 `aarch64-apple-darwin` target
-- Python 3.9+
+- Python 3.10+（推荐 3.12，与 CI 一致）
 - uv
 - 首次构建需要从 npm 下载约 94 MB 的媒体工具包。开发时可单独运行 `bash scripts/setup_ffmpeg_mac.sh`。
 

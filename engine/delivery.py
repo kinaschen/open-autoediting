@@ -111,7 +111,7 @@ class Delivery:
         base = subfolder(self.root, "中间切片") if intermediate else self.root
         grouped = self.group == "always" or (self.group == "auto" and len(videos) > 1)
         used = set()
-        for i, (video, directory) in enumerate(zip(videos, directories), 1):
+        for i, (video, directory) in enumerate(zip(videos, directories, strict=False), 1):
             stem = safe_name(video.stem)
             name = stem
             suffix = 1
@@ -145,7 +145,7 @@ class Delivery:
                 fields = reader.fieldnames
             if len(csv_rows) != len(rows):
                 raise ValueError("成品清单记录数不一致。")
-            for item, row in zip(csv_rows, rows):
+            for item, row in zip(csv_rows, rows, strict=False):
                 item["file"] = row["file"]
             write_json(self.reports() / "manifest.json", rows)
             write_csv(self.reports() / "manifest.csv", fields, csv_rows)

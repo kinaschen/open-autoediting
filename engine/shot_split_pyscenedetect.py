@@ -100,7 +100,7 @@ def scene_similarity(before, after):
 
 def same_take(before, after, face_detector):
     """画面有跳变，但主体和背景仍延续时，保留这段素材。"""
-    changes = [scene_similarity(a, b) for a, b in zip(reversed(before), after)]
+    changes = [scene_similarity(a, b) for a, b in zip(reversed(before), after, strict=False)]
     distance = median(pair[0] for pair in changes)
     background = median(pair[1] for pair in changes)
     if distance > 0.5 or background < 0.6:
@@ -190,7 +190,7 @@ def smart_scenes(input_path):
     log(f"《{input_path.name}》保留 {len(cuts)} 个场景切点，忽略 {len(candidates)-len(cuts)} 个连续画面切点")
     bounds = [start, *(start + frame for frame in cuts), end]
     log(f"智能推荐《{input_path.name}》：最小切点间隔 {interval:g} 秒，检测阈值 {threshold}")
-    return list(zip(bounds, bounds[1:])), interval, threshold
+    return list(zip(bounds, bounds[1:], strict=False)), interval, threshold
 
 
 def detect_scenes(input_path, detector, threshold, min_scene_len, adaptive_threshold):
@@ -236,7 +236,7 @@ def detect_scenes(input_path, detector, threshold, min_scene_len, adaptive_thres
             scores[0] = 0.0
             cuts = local_cuts(scores, min_len_frames, threshold, max(2, round(video.frame_rate * 0.2)))
         bounds = [start, *(start + frame for frame in cuts), end]
-        result.extend(zip(bounds, bounds[1:]))
+        result.extend(zip(bounds, bounds[1:], strict=False))
         extra += len(cuts)
     if extra:
         log(f"局部画面变化检测补充 {extra} 个切点")

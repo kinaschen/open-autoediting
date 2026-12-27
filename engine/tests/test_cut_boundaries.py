@@ -47,7 +47,7 @@ class CutBoundaryTests(unittest.TestCase):
         cuts, _, _ = smart_cuts(scores, 29.97)
         self.assertTrue(cuts)
         bounds = [0, *cuts, len(scores)]
-        self.assertTrue(all(b - a >= 30 for a, b in zip(bounds, bounds[1:])))
+        self.assertTrue(all(b - a >= 30 for a, b in zip(bounds, bounds[1:], strict=False)))
         self.assertEqual(smart_cuts([0.0] * 300, 30)[0], [])
 
     def test_local_peaks_require_contrast_and_spacing(self):

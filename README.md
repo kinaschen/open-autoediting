@@ -105,7 +105,7 @@ cd open-autoediting
 
 - Node.js 22.13+（22.x）或 24 及以上版本，以及 npm
 - Rust 工具链
-- Python 3.9 或更高版本
+- Python 3.10 或更高版本（推荐 3.12，与 CI 一致）
 - [uv](https://docs.astral.sh/uv/)
 
 同步前端和 Python 依赖：
