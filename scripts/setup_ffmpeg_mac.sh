@@ -21,7 +21,7 @@ tar -xzf "$file" -C "$work" package/media package/licenses/media
 for tool in ffmpeg ffprobe; do
   binary="$work/package/media/$tool"
   chmod 755 "$binary"
-  lipo -verify_arch arm64 "$binary"
+  lipo "$binary" -verify_arch arm64
   "$binary" -version >/dev/null
 done
 cp -R "$work/package/licenses/media" "$licenses/"
