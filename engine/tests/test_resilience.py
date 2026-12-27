@@ -11,6 +11,18 @@ from delivery import check_space
 
 
 class TaskTests(unittest.TestCase):
+    def test_available_encoders_follow_platform_and_probe_results(self):
+        with patch("video_tools.platform.system", return_value="Windows"), patch(
+            "video_tools.encoder_works", side_effect=lambda name: name != "h264_amf"
+        ):
+            self.assertEqual(video.available_encoders(), ["h264_nvenc", "h264_qsv", "libx264"])
+        with patch("video_tools.platform.system", return_value="Darwin"), patch(
+            "video_tools.encoder_works", return_value=True
+        ) as works:
+            self.assertEqual(video.available_encoders(), ["h264_videotoolbox", "libx264"])
+            works.return_value = False
+            self.assertEqual(video.available_encoders(), [])
+
     def test_stalled_process_stops(self):
         with self.assertRaisesRegex(RuntimeError, "无渲染进度"):
             video.run_command_with_progress(

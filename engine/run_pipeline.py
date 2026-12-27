@@ -6,6 +6,7 @@
 """
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
@@ -55,6 +56,7 @@ def split_videos(videos, shots_dir, args):
                 video_info=videos[video],
                 output=out,
                 detector="content",
+                smart_split=getattr(args, "smart_split", False),
                 threshold=args.threshold,
                 adaptive_threshold=4.0,
                 min_scene_len=args.min_scene_len,
@@ -178,6 +180,7 @@ def main():
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--batch-name")
     parser.add_argument("--python")
+    parser.add_argument("--smart-split", action="store_true", help="按每条视频的画面变化自动设置切点。")
     parser.add_argument("--threshold", type=float)
     parser.add_argument("--min-scene-len", type=float)
     parser.add_argument("--merge-shorter-than", type=float)
@@ -199,8 +202,13 @@ def main():
     parser.add_argument("--seed", type=int)
     parser.add_argument("--split-only", action="store_true", help="只切片，不混剪。")
     add_output_options(parser)
+    parser.add_argument("--probe-encoders", action="store_true")
     parser.add_argument("--probe-encoder", action="store_true")
     parsed = parser.parse_args()
+    if parsed.probe_encoders:
+        from video_tools import available_encoders
+        print(json.dumps(available_encoders()))
+        return
     if parsed.probe_encoder:
         from video_tools import encoder_works
         selected = resolve_encoder("auto")

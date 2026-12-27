@@ -230,6 +230,9 @@ fn run_pipeline_blocking(
         .arg("--seed")
         .arg(request.seed.to_string());
 
+    if request.smart_split {
+        command.arg("--smart-split");
+    }
     if request.split_only {
         command.arg("--split-only");
     }
@@ -363,19 +366,19 @@ fn add_export_args(cmd: &mut Command, options: &crate::models::ExportOptions) {
 }
 
 #[tauri::command]
-pub async fn probe_encoder(app: tauri::AppHandle) -> Result<String, String> {
+pub async fn probe_encoder(app: tauri::AppHandle) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = project_dir(&app)?;
         let mut cmd = engine_command(&app, &root);
         crate::utils::process::apply_no_window(&mut cmd);
         let result = cmd
-            .arg("--probe-encoder")
+            .arg("--probe-encoders")
             .output()
             .map_err(|e| e.to_string())?;
         if !result.status.success() {
             return Err("试编码未完成".to_owned());
         }
-        Ok(String::from_utf8_lossy(&result.stdout).trim().to_owned())
+        serde_json::from_slice(&result.stdout).map_err(|_| "试编码结果无效".to_owned())
     })
     .await
     .map_err(|e| e.to_string())?

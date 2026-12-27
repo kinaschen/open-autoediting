@@ -5,10 +5,11 @@ export const exportDefaults = {
 };
 
 export const pipelineDefaults = {
-    threshold: 50,
-    minSceneLen: 1.6,
-    mergeShorterThan: 2.0,
-    boundaryDedupeFrames: 5,
+    smartSplit: true,
+    threshold: 40,
+    minSceneLen: 1,
+    mergeShorterThan: 0,
+    boundaryDedupeFrames: 0,
     strategy1Enabled: true,
     strategy2Enabled: true,
     strategy1Count: 8,
@@ -68,6 +69,16 @@ export class AppStore {
       const saved = localStorage.getItem(key);
       const values = saved ? JSON.parse(saved) : {};
       delete values.cache;
+      // Upgrade the old default only. Keep manually tuned settings on existing machines.
+      if (key === "savedPipelineConfig" && values.smartSplit === undefined && values.threshold !== undefined) {
+        const oldDefault = values.threshold === 50 && values.minSceneLen === 1.6 &&
+          values.mergeShorterThan === 2 && values.boundaryDedupeFrames === 5;
+        if (oldDefault) {
+          for (const item of ["threshold", "minSceneLen", "mergeShorterThan", "boundaryDedupeFrames"]) delete values[item];
+        } else {
+          values.smartSplit = false;
+        }
+      }
       return values;
     } catch {
       return {};

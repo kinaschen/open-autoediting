@@ -354,21 +354,25 @@ def encoder_works(encoder):
     return result.returncode == 0
 
 
+def hardware_encoders():
+    system = platform.system()
+    if system == "Darwin":
+        return ("h264_videotoolbox",)
+    if system == "Windows":
+        return ("h264_nvenc", "h264_amf", "h264_qsv")
+    return ("h264_nvenc", "h264_qsv")
+
+
+def available_encoders():
+    """按自动选择的优先顺序返回所有试编码通过的编码器。"""
+    return [name for name in (*hardware_encoders(), "libx264") if encoder_works(name)]
+
+
 def resolve_encoder(encoder):
     """根据用户选择和当前机器能力，确定实际使用的视频编码器。"""
     if encoder != "auto":
         return encoder
-
-    system = platform.system().lower()
-    if system == "darwin" and encoder_works("h264_videotoolbox"):
-        return "h264_videotoolbox"
-    if encoder_works("h264_nvenc"):
-        return "h264_nvenc"
-    if platform.system() == "Windows" and encoder_works("h264_amf"):
-        return "h264_amf"
-    if encoder_works("h264_qsv"):
-        return "h264_qsv"
-    return "libx264"
+    return next((name for name in hardware_encoders() if encoder_works(name)), "libx264")
 
 
 def recommended_worker_count(encoder, quality, task_count):
@@ -583,6 +587,12 @@ def split_clip(
     """从原视频里导出一段指定时间范围，默认开启 1080x1920 归一化以支持后续秒级 Stream Copy 混剪。"""
     duration = max(0.001, end - start)
     if accurate:
+        # 镜头时间码四舍五入到毫秒。向前留 1ms，避免 FFmpeg 在 1.667s
+        # 这样的切点跳过首帧。归一化后再按 30fps 限制帧数，避免串入下一镜头。
+        start = max(0.0, start - 0.001)
+        output_frames = max(1, round(duration * 30))
+        if normalize:
+            duration = output_frames / 30
         # 检查原始文件是否有音频
         _, has_audio = probe_av_info(input_path)
 
@@ -607,7 +617,7 @@ def split_clip(
                 vf = (
                     f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease,"
                     f"pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2,"
-                    f"setsar=1,fps=30,format=yuv420p"
+                    f"setsar=1,fps=30,trim=end_frame={output_frames},format=yuv420p"
                 )
                 cmd.extend(["-vf", vf])
 

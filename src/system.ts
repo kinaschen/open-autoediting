@@ -1,20 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
+import { encoders } from "./settings";
+import { store } from "./state";
 
 type Overview = { cpu: string; integrated: string[]; discrete: string[]; unknown: string[]; detected: boolean };
 
-const explanations: Record<string, string> = {
-  h264_nvenc: "NVIDIA NVENC · 硬件试编码通过",
-  h264_amf: "AMD AMF · 硬件试编码通过",
-  h264_qsv: "Intel Quick Sync · 硬件试编码通过",
-  h264_videotoolbox: "Apple VideoToolbox · 试编码通过",
-  libx264: "CPU 软件编码 · 未通过硬件试编码，libx264 可用",
-  unavailable: "没有编码器通过测试，请检查 FFmpeg 和显卡驱动。",
+const codecs: Record<string, string> = {
+  h264_nvenc: "NVIDIA NVENC", h264_amf: "AMD AMF", h264_qsv: "Intel Quick Sync",
+  h264_videotoolbox: "Apple VideoToolbox", libx264: "CPU 软件编码",
 };
 
 let overview: Promise<Overview> | undefined;
-let probe: Promise<string> | undefined;
+let probe: Promise<string[]> | undefined;
 
-export function showSystem(dialog: HTMLDialogElement) {
+export function showSystem(dialog: HTMLDialogElement, save: () => void, retry = false) {
+  if (retry) {
+    overview = undefined;
+    probe = undefined;
+  }
   const put = (key: string, text: string) => {
     dialog.querySelector(`[data-system="${key}"]`)!.textContent = text;
   };
@@ -31,10 +33,44 @@ export function showSystem(dialog: HTMLDialogElement) {
     overview = undefined;
     hardware.hidden = true;
   });
-  probe ??= invoke<string>("probe_encoder");
-  probe.then(name => put("auto", (explanations[name] && name !== "unavailable" ? "自动选择将使用 " + explanations[name] : explanations[name]) ?? "未能确认，任务启动时将再次检测。"))
-    .catch(() => {
-      probe = undefined;
-      put("auto", "桌面端会试编码，优先使用可用的硬件加速。");
-    });
+  const button = dialog.querySelector<HTMLButtonElement>("[data-probe]")!;
+  const select = dialog.querySelector<HTMLSelectElement>("#encoder")!;
+  const config = store.pipelineConfig;
+  const setOptions = (names: string[]) => {
+    select.replaceChildren(...names.map(name => {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name === "auto" ? "自动选择（推荐）" : encoders[name];
+      return option;
+    }));
+    select.value = config.encoder;
+  };
+  button.disabled = select.disabled = true;
+  button.textContent = "检测中…";
+  put("auto", "正在使用 FFmpeg 试编码…");
+  probe ??= invoke<string[]>("probe_encoder");
+  const current = probe;
+  current.then(names => {
+    if (current !== probe || !dialog.isConnected) return;
+    let message = names.length
+      ? `检测到 ${names.length} 种可用编码方式，自动选择将使用 ${codecs[names[0]]}。`
+      : "没有编码器通过检测，请检查 FFmpeg 和显卡驱动。";
+    if (config.encoder !== "auto" && !names.includes(config.encoder)) {
+      config.encoder = "auto";
+      save();
+      message += " 原编码器不可用，已恢复自动选择。";
+    }
+    setOptions(["auto", ...names]);
+    select.disabled = !names.length;
+    put("auto", message);
+  }).catch(() => {
+    if (current !== probe) return;
+    probe = undefined;
+    setOptions(config.encoder === "auto" ? ["auto"] : ["auto", config.encoder]);
+    select.disabled = true;
+    put("auto", "检测失败，已保留原设置。请重新检测。");
+  }).finally(() => {
+    button.disabled = false;
+    button.textContent = "重新检测";
+  });
 }

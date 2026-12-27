@@ -9,9 +9,18 @@ scenes.*    给 mix_shots.py 使用的时间码元数据
 """
 
 import argparse
+import math
 from pathlib import Path
+from statistics import median
 
-from scenedetect import AdaptiveDetector, ContentDetector, SceneManager, open_video
+import cv2
+from scenedetect import (
+    AdaptiveDetector,
+    ContentDetector,
+    SceneManager,
+    StatsManager,
+    open_video,
+)
 from video_tools import (
     detect_boundary_overlap,
     extract_keyframe,
@@ -28,10 +37,167 @@ def log(message):
     print(message, flush=True)
 
 
+def local_cuts(scores, min_frames, threshold, window, *, include_strong=False):
+    """在已有镜头内补充跳剪，保留强切点，忽略持续运动和微小波动。"""
+    candidates = []
+    for frame in range(max(min_frames, window), min(len(scores) - window, len(scores) - min_frames + 1)):
+        score = scores[frame]
+        if score < max(12, threshold * 0.25):
+            continue
+        neighbors = scores[frame - window:frame] + scores[frame + 1:frame + window + 1]
+        isolated = score * 2 * window >= max(3, threshold * 0.06) * sum(neighbors)
+        if score > max(neighbors) and (isolated or (include_strong and score >= threshold)):
+            candidates.append(frame)
+
+    # 邻近的多个候选切点优先保留画面差异最大的一个。
+    blocked = bytearray(len(scores))
+    cuts = []
+    for frame in sorted(candidates, key=scores.__getitem__, reverse=True):
+        if not blocked[frame]:
+            cuts.append(frame)
+            blocked[frame - min_frames + 1:frame + min_frames] = b"\1" * (2 * min_frames - 1)
+    return sorted(cuts)
+
+
+def smart_cuts(scores, fps):
+    """按每秒候选切点数调整灵敏度，智能模式的切点至少相隔一秒。"""
+    window = max(2, round(fps * 0.2))
+    min_frames = math.ceil(fps)
+    candidates = local_cuts(scores, min_frames, 32, window, include_strong=True)
+    density = len(candidates) * fps / max(len(scores), 1)
+    if density >= 0.5:
+        return candidates, 1.0, 32
+    threshold = 40 if density >= 0.2 else 50
+    cuts = local_cuts(scores, min_frames, threshold, window, include_strong=True)
+    return cuts, 1.0, threshold
+
+
+def scene_similarity(before, after):
+    """比较全画面配色和两侧背景色块。允许人物转头、移动和轻微推拉。"""
+    def features(image):
+        lab = cv2.cvtColor(image, cv2.COLOR_BGR2Lab)
+        hist = cv2.calcHist([lab], [0, 1, 2], None, [8, 12, 12], [0, 256] * 3)
+        height, width = lab.shape[:2]
+        # 避开下方的字幕、手部和商品条。
+        top = lab[:height * 2 // 3]
+        edge = max(1, width // 6)
+        sides = cv2.hconcat([top[:, :edge], top[:, -edge:]])
+        patches = cv2.resize(sides, (8, 15), interpolation=cv2.INTER_AREA)
+        colors = patches.reshape(-1, 3).astype("float32")
+        colors[:, 0] *= 0.3  # 降低曝光变化的影响
+        return hist, colors
+
+    hist_a, patches_a = features(before)
+    hist_b, patches_b = features(after)
+    distance = cv2.compareHist(hist_a, hist_b, cv2.HISTCMP_BHATTACHARYYA)
+
+    def coverage(left, right):
+        distances, _ = cv2.batchDistance(left, right, cv2.CV_32F, K=1)
+        return float((distances < 7).mean())
+
+    return distance, min(coverage(patches_a, patches_b), coverage(patches_b, patches_a))
+
+
+def same_take(before, after, face_detector):
+    """画面有跳变，但主体和背景仍延续时，保留这段素材。"""
+    changes = [scene_similarity(a, b) for a, b in zip(reversed(before), after)]
+    distance = median(pair[0] for pair in changes)
+    background = median(pair[1] for pair in changes)
+    if distance > 0.5 or background < 0.6:
+        return False
+    if distance < 0.12 and background > 0.9:
+        return True
+    if face_detector.empty():
+        return False
+
+    def face_count(samples):
+        hits = 0
+        for image in samples:
+            height, width = image.shape[:2]
+            size = max(24, min(height, width) // 5)
+            faces = face_detector.detectMultiScale(
+                cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), scaleFactor=1.1,
+                minNeighbors=6, minSize=(size, size),
+            )
+            if any(y + h / 2 < height * 0.65 for _, y, _, h in faces):
+                hits += 1
+        return hits
+
+    # 只检测脸部是否出现，不识别身份。侧脸或手挡住脸时用更强的场景一致性补偿。
+    left, right = face_count(before), face_count(after)
+    if distance > 0.4:
+        return background >= 0.9 and min(left, right) >= 2
+    return max(left, right) >= 2 and (min(left, right) >= 1 or distance < 0.25)
+
+
+def scene_boundaries(input_path, cuts, fps):
+    """顺序解码，只在候选切点两侧各保留三张缩略图，内存不随片长增长。"""
+    if not cuts:
+        return []
+    face_detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    video = cv2.VideoCapture(str(input_path))
+    step = max(1, round(fps / 5))
+    kept = []
+    position = -1
+    recent = {}
+    try:
+        for index, cut in enumerate(cuts):
+            # 落在切点上的帧归入后一个镜头。
+            pivot = math.ceil(cut / step) * step
+            samples = []
+            for target in range(pivot - 3 * step, pivot + 3 * step, step):
+                if target in recent:
+                    samples.append(recent[target])
+                    continue
+                if target <= position:
+                    break
+                while position < target:
+                    if not video.grab():
+                        return kept + cuts[index:]
+                    position += 1
+                ok, frame = video.retrieve()
+                if not ok:
+                    break
+                height, width = frame.shape[:2]
+                scale = 256 / max(height, width)
+                size = (max(1, round(width * scale)), max(1, round(height * scale)))
+                recent[target] = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
+                samples.append(recent[target])
+            recent = {i: img for i, img in recent.items() if i >= cut}
+            if len(samples) != 6 or not same_take(samples[:3], samples[3:], face_detector):
+                kept.append(cut)
+    finally:
+        video.release()
+    return kept
+
+
+def smart_scenes(input_path):
+    video = open_video(str(input_path))
+    stats = StatsManager()
+    manager = SceneManager(stats_manager=stats)
+    manager.add_detector(ContentDetector())
+    log(f"正在分析《{input_path.name}》的剪辑节奏…")
+    manager.detect_scenes(video=video, show_progress=False)
+    scenes = manager.get_scene_list(start_in_scene=True)
+    if not scenes:
+        raise ValueError("未能解码视频画面")
+    start, end = scenes[0][0], scenes[-1][1]
+    scores = [stats.get_metrics(i, [ContentDetector.FRAME_SCORE_KEY])[0] or 0.0
+              for i in range(start.get_frames(), end.get_frames())]
+    candidates, interval, threshold = smart_cuts(scores, video.frame_rate)
+    log(f"正在检查 {len(candidates)} 个候选切点，合并同场景的人物动作…")
+    cuts = scene_boundaries(input_path, candidates, video.frame_rate)
+    log(f"《{input_path.name}》保留 {len(cuts)} 个场景切点，忽略 {len(candidates)-len(cuts)} 个连续画面切点")
+    bounds = [start, *(start + frame for frame in cuts), end]
+    log(f"智能推荐《{input_path.name}》：最小切点间隔 {interval:g} 秒，检测阈值 {threshold}")
+    return list(zip(bounds, bounds[1:])), interval, threshold
+
+
 def detect_scenes(input_path, detector, threshold, min_scene_len, adaptive_threshold):
     """返回一个输入视频的 PySceneDetect 镜头边界。"""
     video = open_video(str(input_path))
-    scene_manager = SceneManager()
+    stats = StatsManager() if detector == "content" else None
+    scene_manager = SceneManager(stats_manager=stats)
     min_len_frames = max(1, round(min_scene_len * video.frame_rate))
 
     if detector == "adaptive":
@@ -55,7 +221,27 @@ def detect_scenes(input_path, detector, threshold, min_scene_len, adaptive_thres
 
     log(f"正在分析画面变化，查找镜头边界（文件：{input_path.name}）...")
     scene_manager.detect_scenes(video=video, show_progress=False)
-    return scene_manager.get_scene_list()
+    scenes = scene_manager.get_scene_list()
+    if stats is None:
+        return scenes
+
+    # 复用同一次解码的帧差。没有固定阈值切点时也要检查整段素材。
+    result = []
+    extra = 0
+    for start, end in scenes or scene_manager.get_scene_list(start_in_scene=True):
+        cuts = []
+        if end.get_frames() - start.get_frames() >= 2 * min_len_frames:
+            scores = [stats.get_metrics(i, [ContentDetector.FRAME_SCORE_KEY])[0] or 0.0
+                      for i in range(start.get_frames(), end.get_frames())]
+            scores[0] = 0.0
+            cuts = local_cuts(scores, min_len_frames, threshold, max(2, round(video.frame_rate * 0.2)))
+        bounds = [start, *(start + frame for frame in cuts), end]
+        result.extend(zip(bounds, bounds[1:]))
+        extra += len(cuts)
+    if extra:
+        log(f"局部画面变化检测补充 {extra} 个切点")
+        return result
+    return scenes
 
 
 def detect_scenes_with_fallback(input_path, detector, threshold, min_scene_len, adaptive_threshold, duration):
@@ -98,40 +284,29 @@ def build_scenes(scene_list, duration):
 
 
 def merge_short_scenes(scenes, merge_shorter_than, log_merges=True):
-    """把短片段并回前一个片段，减少动作/字幕/尾巴造成的误切。"""
+    """连续短镜头先彼此合并，达到用户设置的时长后重新分段。"""
     scenes = [dict(scene) for scene in scenes]
-    if merge_shorter_than <= 0 or len(scenes) <= 2:
+    if merge_shorter_than <= 0 or len(scenes) < 2:
         return scenes, 0
 
-    merged = [scenes[0]]
-    merge_count = 0
-    for scene in scenes[1:]:
-        if scene["duration"] < merge_shorter_than:
+    merged = []
+    for scene in scenes:
+        if merged and merged[-1]["duration"] < merge_shorter_than:
             merged[-1]["end"] = scene["end"]
             refresh_scene(merged[-1])
-            merge_count += 1
-            if log_merges:
-                log(f"合并过短片段：第 {scene['index']:03d} 个片段已并入前一个片段")
-            continue
-        merged.append(scene)
+        else:
+            merged.append(scene)
+    if len(merged) > 1 and merged[-1]["duration"] < merge_shorter_than:
+        tail = merged.pop()
+        merged[-1]["end"] = tail["end"]
+        refresh_scene(merged[-1])
 
     for new_index, scene in enumerate(merged, start=1):
         scene["index"] = new_index
+    merge_count = len(scenes) - len(merged)
+    if log_merges and merge_count:
+        log(f"已合并 {merge_count} 个短片段")
     return merged, merge_count
-
-
-def oversegmented_merge_threshold(merged_scenes, merge_shorter_than, duration):
-    """If a long video is cut into many tiny clips, merge short fragments more aggressively."""
-    if merge_shorter_than >= 3.0 or len(merged_scenes) < 12:
-        return merge_shorter_than
-
-    average_duration = duration / len(merged_scenes)
-    if average_duration >= 6.5:
-        return merge_shorter_than
-
-    fallback_merge_shorter_than = 3.0
-    log(f"切片过碎，改为合并短于 {fallback_merge_shorter_than:g} 秒的片段")
-    return fallback_merge_shorter_than
 
 
 def refresh_scene(scene):
@@ -200,23 +375,17 @@ def split_video_from_args(args):
     duration, frame_rate = getattr(args, "video_info", None) or probe_video_info(input_path)
     log(f"视频时长：{seconds_to_timecode(duration)}")
     log(f"视频帧率：{frame_rate:.2f}")
-    scene_list, effective_detector, effective_threshold = detect_scenes_with_fallback(
-        input_path,
-        args.detector,
-        args.threshold,
-        args.min_scene_len,
-        args.adaptive_threshold,
-        duration,
-    )
+    if getattr(args, "smart_split", False):
+        scene_list, interval, effective_threshold = smart_scenes(input_path)
+        effective_detector = "智能推荐"
+    else:
+        interval = args.min_scene_len
+        scene_list, effective_detector, effective_threshold = detect_scenes_with_fallback(
+            input_path, args.detector, args.threshold, interval, args.adaptive_threshold, duration,
+        )
     log(f"镜头检测完成：发现 {len(scene_list)} 个原始镜头")
     original_scenes = build_scenes(scene_list, duration)
-    preliminary_scenes, _ = merge_short_scenes(original_scenes, args.merge_shorter_than, log_merges=False)
-    effective_merge_shorter_than = oversegmented_merge_threshold(
-        preliminary_scenes,
-        args.merge_shorter_than,
-        duration,
-    )
-    scenes, merge_count = merge_short_scenes(original_scenes, effective_merge_shorter_than)
+    scenes, merge_count = merge_short_scenes(original_scenes, args.merge_shorter_than)
     log(f"准备导出 {len(scenes)} 个切片")
 
     for index, scene in enumerate(scenes, start=1):
@@ -248,8 +417,8 @@ def split_video_from_args(args):
     encoder_label = "自动选择" if args.encoder == "auto" else args.encoder
     log(f"检测方式：{detector_labels.get(effective_detector, effective_detector)}")
     log(f"检测阈值：{effective_threshold}")
-    log(f"最短镜头：{args.min_scene_len} 秒")
-    log(f"短片段合并阈值：{effective_merge_shorter_than} 秒")
+    log(f"最小切点间隔：{interval} 秒")
+    log(f"短片段合并阈值：{args.merge_shorter_than} 秒")
     log(f"合并过短片段：{merge_count} 个")
     log(f"边界修复：{dedupe_count} 处")
     log(f"编码器：{encoder_label}")
@@ -260,6 +429,7 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Split a video into shots with PySceneDetect.")
     parser.add_argument("input", type=Path, help="Input video file")
     parser.add_argument("-o", "--output", type=Path, help="Output directory")
+    parser.add_argument("--smart-split", action="store_true", help="自动分析剪辑节奏")
     parser.add_argument("--detector", choices=["content", "adaptive"], default="content")
     parser.add_argument("--threshold", type=float, default=50.0, help="ContentDetector threshold. Higher cuts less.")
     parser.add_argument(
@@ -272,8 +442,8 @@ def parse_args(argv=None):
     parser.add_argument("--accurate", action="store_true", help="Re-encode for more accurate boundaries.")
     parser.add_argument("--no-split", action="store_true", help="Only write reports/keyframes; do not export clips.")
     parser.add_argument("--no-keyframes", action="store_true", help="Do not export keyframe images.")
-    parser.add_argument("--boundary-dedupe-frames", type=int, default=5, help="Compare this many edge frames to remove duplicate boundary frames.")
-    parser.add_argument("--merge-shorter-than", type=float, default=2.0, help="Merge shots shorter than this many seconds into the previous shot.")
+    parser.add_argument("--boundary-dedupe-frames", type=int, default=0, help="Compare this many edge frames to remove duplicate boundary frames.")
+    parser.add_argument("--merge-shorter-than", type=float, default=0, help="Group short shots until they reach this duration. Zero disables merging.")
     parser.add_argument("--encoder", default="auto", choices=["auto", "libx264", "h264_videotoolbox", "h264_nvenc", "h264_qsv", "h264_amf"])
     parser.add_argument("--quality", default="balanced", choices=["fast", "balanced", "quality"])
     return parser.parse_args(argv)

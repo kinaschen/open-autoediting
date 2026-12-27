@@ -5,7 +5,7 @@ import { runPipeline, runFission, cancelPipeline } from "./tasks";
 import { renderProcessModal, renderResult, scheduleTaskUpdate } from "./taskPanel";
 import { header } from "./header";
 import { directory, sources, taskBar, setDirectory, type Directory } from "./workspace";
-import { parameters, drawer, presetName, applyPreset, summary } from "./settings";
+import { parameters, drawer, presetName, presetHint, applyPreset, summary } from "./settings";
 import { showSystem } from "./system";
 import { exportDefaults, pipelineDefaults, store } from "./state";
 import type { Mode } from "./types";
@@ -60,8 +60,9 @@ function refresh() {
   if (key) {
     const field = document.getElementById(key);
     field?.setAttribute("aria-invalid", "true");
-    const details = field?.closest("details");
-    if (details) details.open = true;
+    for (let details = field?.closest("details"); details; details = details.parentElement?.closest("details")) {
+      details.open = true;
+    }
   }
   app.querySelector("#validation")!.textContent = error || "";
   const ready = store.mode === "fission"
@@ -74,7 +75,17 @@ function refresh() {
   if (resolution) resolution.textContent = fission.aspectRatio === "9:16" ? "1080 × 1920" : "1920 × 1080";
   const preset = presetName();
   const label = app.querySelector("[data-split-summary]");
-  if (label) label.textContent = `${preset} · 最短 ${config.minSceneLen} 秒`;
+  if (label) label.textContent = config.smartSplit ? preset : `${preset} · 间隔 ${config.minSceneLen} 秒`;
+  const custom = app.querySelector("[data-custom-split]");
+  if (custom) custom.textContent = [
+    preset === "自定义" ? "手动切点" : "",
+    config.mergeShorterThan ? "合并" : "",
+    config.boundaryDedupeFrames ? "去重" : "",
+  ].filter(Boolean).join(" · ");
+  const hint = app.querySelector("[data-preset-hint]");
+  if (hint) hint.textContent = presetHint();
+  const threshold = app.querySelector("[data-threshold]");
+  if (threshold) threshold.textContent = String(config.threshold);
   for (const button of app.querySelectorAll<HTMLButtonElement>("[data-preset],[data-quality],[data-ratio]")) {
     const { preset: name, quality, ratio } = button.dataset;
     button.setAttribute("aria-pressed", String(name === preset || quality === config.quality || ratio === fission.aspectRatio));
@@ -84,6 +95,7 @@ function refresh() {
 function render() {
   const listOffset = app.querySelector(".video-list")?.scrollTop ?? 0;
   const paramOffset = app.querySelector(".param-body")?.scrollTop ?? 0;
+  const advancedOpen = app.querySelector<HTMLDetailsElement>(".advanced-split")?.open;
   const expanded = app.querySelector<HTMLDetailsElement>(".shared-split")?.open;
   const busy = store.running || store.importingVideos;
   app.innerHTML = `<div class="layout">${header()}
@@ -94,6 +106,8 @@ function render() {
   if (list) list.scrollTop = listOffset;
   const split = app.querySelector<HTMLDetailsElement>(".shared-split");
   if (split) split.open = !!expanded;
+  const advanced = app.querySelector<HTMLDetailsElement>(".advanced-split");
+  if (advanced) advanced.open = !!advancedOpen;
   app.querySelector(".param-body")!.scrollTop = paramOffset;
   const log = app.querySelector(".modal-log");
   if (log) log.scrollTop = log.scrollHeight;
@@ -119,8 +133,8 @@ app.addEventListener("input", event => {
   }
   if (input.id === "sensitivity") {
     const threshold = app.querySelector<HTMLInputElement>("#threshold")!;
-    threshold.value = input.value;
-    config.threshold = input.valueAsNumber;
+    config.threshold = Number((100 - input.valueAsNumber).toFixed(1));
+    threshold.value = String(config.threshold);
   } else if (input.hasAttribute("data-number")) {
     if (!input.validity.valid) return refresh();
     const value = input.valueAsNumber;
@@ -129,7 +143,7 @@ app.addEventListener("input", event => {
     else {
       const key = input.id as keyof typeof config;
       if (typeof config[key] === "number") store.setConfigQuiet(key, key === "maxSourceRatio" ? value / 100 : value);
-      if (key === "threshold") app.querySelector<HTMLInputElement>("#sensitivity")!.value = input.value;
+      if (key === "threshold") app.querySelector<HTMLInputElement>("#sensitivity")!.value = (100 - value).toFixed(1);
     }
   } else return;
   save();
@@ -138,7 +152,20 @@ app.addEventListener("input", event => {
 app.addEventListener("change", event => {
   const input = event.target as HTMLInputElement;
   const key = input.id;
-  if (key === "strategy1Enabled" || key === "strategy2Enabled") {
+  const option = input.dataset.option;
+  if (key === "manual-cuts") {
+    config.smartSplit = !input.checked;
+    const fields = app.querySelector<HTMLFieldSetElement>(".manual-fields")!;
+    fields.hidden = fields.disabled = config.smartSplit;
+  } else if (option === "mergeShorterThan" || option === "boundaryDedupeFrames") {
+    const fields = input.closest(".split-option")!.querySelector("fieldset")!;
+    const number = fields.querySelector("input")!;
+    fields.hidden = fields.disabled = !input.checked;
+    const fallback = option === "mergeShorterThan" ? Math.max(1, config.minSceneLen + 0.2) : 3;
+    config[option] = input.checked ? (number.validity.valid && number.valueAsNumber > 0
+      ? number.valueAsNumber : Number(fallback.toFixed(1))) : 0;
+    if (input.checked) number.value = String(config[option]);
+  } else if (key === "strategy1Enabled" || key === "strategy2Enabled") {
     config[key] = input.checked;
     input.closest(".strategy")!.querySelector("fieldset")!.disabled = !input.checked;
   } else if (key === "encoder") config.encoder = input.value;
@@ -174,7 +201,11 @@ app.addEventListener("click", async (e) => {
   }
   if (data.common !== undefined) {
     dialog.showModal();
-    showSystem(dialog);
+    showSystem(dialog, save);
+    return;
+  }
+  if (data.probe !== undefined) {
+    showSystem(dialog, save, true);
     return;
   }
   if (data.close !== undefined) return dialog.close();
@@ -201,7 +232,7 @@ app.addEventListener("click", async (e) => {
     save();
   }
   if (data.reset !== undefined) {
-    if (store.mode === "split") applyPreset("标准");
+    if (store.mode === "split") applyPreset("智能推荐");
     if (store.mode === "mix") {
       const { strategy1Enabled, strategy2Enabled, strategy1Count, strategy2Count, middleCount, bodyCount,
         minDuration, maxDuration, minSources, minClipDuration, maxSourceRatio } = pipelineDefaults;

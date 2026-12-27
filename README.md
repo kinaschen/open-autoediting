@@ -4,7 +4,7 @@
 
 open-autoediting 是一款本地 MP4 视频处理工具。桌面端使用 Tauri，视频处理由 Python、PySceneDetect 和 FFmpeg 完成。安装后可离线使用，无需配置 API 密钥。
 
-当前版本：`0.7.0`
+当前版本：`0.7.1`
 
 普通用户请直接阅读：[《open-autoediting 用户使用指南》](docs/user-guide.md)。
 
@@ -69,10 +69,9 @@ TypeScript 界面
 桌面端默认参数：
 
 ```text
-threshold: 50
-min_scene_len: 1.6
-merge_shorter_than: 2.0
-boundary_dedupe_frames: 5
+smart_split: true
+merge_shorter_than: 0
+boundary_dedupe_frames: 0
 strategy1_enabled: true
 strategy2_enabled: true
 strategy1_count: 8
@@ -90,7 +89,7 @@ cache: false
 seed: 20260626
 ```
 
-切片默认使用标准预设，也可以手动调整检测阈值、最短镜头、合并时长和边界去重帧数。随机种子沿用内置值。
+桌面端默认使用智能推荐，逐个分析视频。也可以选择精细或粗略，或展开高级设置自行调整。选择预设会关闭合并短片段和边界去重。
 
 ## 本地开发
 
@@ -179,34 +178,30 @@ uv --project engine --cache-dir engine/.uv-cache run python engine/run_pipeline.
 
 ## 切片规则
 
-默认使用 PySceneDetect `ContentDetector`：
+命令行加上 `--smart-split` 可启用智能推荐。手动模式使用 PySceneDetect `ContentDetector`，命令行默认值如下：
 
 ```text
 threshold: 50
 min_scene_len: 1.6 秒
-merge_shorter_than: 2.0 秒
-boundary_dedupe_frames: 5 帧
+merge_shorter_than: 0 秒
+boundary_dedupe_frames: 0 帧
 ```
 
 处理顺序：
 
-1. 根据画面变化检测候选镜头。
-2. 如果完全检测不到边界，把阈值降到 30 重试。
-3. 仍没有边界时，改用 `AdaptiveDetector` 重试。
-4. 把短于合并阈值的片段并回前一段。
-5. 如果长视频被切得过碎，自动把合并阈值提高到 3 秒。
-6. 导出切片，并检查相邻切片的重复边界帧。
-7. 写入 `scenes.json` 和 `scenes.csv`。
-
+1. 智能推荐对比相邻帧及附近画面的变化，按每条视频的候选切点密度选择检测阈值，最小切点间隔为 1 秒。再对比切点两侧的背景色块、整体配色和人脸出现情况，尽量保留同场景下的讲解和动作。
+2. 手动模式先按固定阈值检测，再在镜头内部补充明显跳剪。完全没有切点时尝试降低阈值和自适应检测。
+3. 仅在开启合并时按设定时长合并短片段。
+4. 导出切片，按需检查边界重复帧，写入镜头报告。
 
 常用调法：
 
 ```bash
 # 切得更细
---threshold 45 --merge-shorter-than 1.2
+--threshold 26 --min-scene-len 0.3
 
 # 切得更粗
---threshold 55 --merge-shorter-than 2.0
+--threshold 60 --min-scene-len 2
 
 # 强制使用软件编码
 --encoder libx264

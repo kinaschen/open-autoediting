@@ -7,8 +7,8 @@ batch_name: ""
 
 threshold: 50
 min_scene_len: 1.6
-merge_shorter_than: 2.0
-boundary_dedupe_frames: 5
+merge_shorter_than: 0
+boundary_dedupe_frames: 0
 
 per_strategy: 20
 middle_count: 3

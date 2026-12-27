@@ -5,6 +5,7 @@ export type VideoImportResult = { videos: string[]; warnings: string[] };
 export type PipelineRequest = {
   inputVideos: string[];
   outputRoot: string;
+  smartSplit: boolean;
   threshold: number;
   minSceneLen: number;
   mergeShorterThan: number;

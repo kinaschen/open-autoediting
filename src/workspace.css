@@ -9,7 +9,7 @@ body { min-width: 0; }
 .topbar [data-common] { justify-self: end; gap: 8px; }
 .mode-btn { min-width: 84px; }
 .mode-btn.active { background: var(--primary); color: white; }
-.workspace, .strategy fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
+.workspace, .strategy fieldset, .advanced-split fieldset { min-width: 0; margin: 0; border: 0; padding: 0; }
 .workspace {
   flex: 1; min-height: 0; padding: 20px 24px;
   display: grid; grid-template-columns: minmax(0,1fr) clamp(350px, 36%, 450px);
@@ -86,7 +86,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--primary-l
 .number-box input { padding-right: 26px; font-variant-numeric: tabular-nums; }
 .number-box small { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-3); font-size: 12px; pointer-events: none; }
 #sensitivity { padding: 0; margin: 14px 0 0; accent-color: var(--primary); height: 16px; cursor: pointer; box-shadow: none; }
-.scale, .shared-split summary { display: flex; justify-content: space-between; }
+.scale, :is(.shared-split, .advanced-split) > summary { display: flex; justify-content: space-between; }
 .strategy { margin-top: 14px; padding: 12px; border: 1px solid var(--border); border-radius: 11px; }
 .strategy:has(input:checked) { border-color: #dddffd; background: #fafaff; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; font-size: 14px; }
@@ -95,10 +95,10 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--primary-l
 .strategy fieldset { margin-top: 11px; }
 .strategy fieldset:disabled { opacity: .55; }
 .rules { display: grid; gap: 12px; }
-.shared-split summary { padding: 15px 0 2px; align-items: center; font-weight: 600; cursor: pointer; font-size: 14px; }
-.shared-split summary span { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--text-3); }
-.shared-split summary::after { content: "›"; margin-left: 8px; color: var(--primary); font-size: 18px; }
-.shared-split[open] summary::after { transform: rotate(90deg); }
+:is(.shared-split, .advanced-split) > summary { padding: 15px 0 2px; align-items: center; font-weight: 600; cursor: pointer; font-size: 14px; }
+:is(.shared-split, .advanced-split) > summary span { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--text-3); }
+:is(.shared-split, .advanced-split) > summary::after { content: "›"; margin-left: 8px; color: var(--primary); font-size: 18px; }
+:is(.shared-split, .advanced-split)[open] > summary::after { transform: rotate(90deg); }
 .reset { font-size: 12px; padding: 0 6px; }
 input[aria-invalid=true] { border-color: #e11d48; }
 #validation:not(:empty) { padding: 12px 18px; font-size: 13px; color: #be123c; background: #fff1f2; }
@@ -143,10 +143,20 @@ input[aria-invalid=true] { border-color: #e11d48; }
 .prefix-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; white-space: nowrap; }
 .prefix-row input { flex: 1; min-width: 0; }
 .prefix-row small { max-width: 43%; overflow: hidden; text-overflow: ellipsis; }
-.hardware:not([hidden]) { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); color: var(--text); display: grid; grid-template-columns: 60px 1fr; font-size: 13px; gap: 10px; }
+.encoder-header { display: flex; align-items: center; justify-content: space-between; }
+.hardware:not([hidden]) { margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); color: var(--text); display: grid; grid-template-columns: 60px 1fr; font-size: 13px; gap: 10px; }
 .hardware dt { color: var(--text-3); }
 .hardware dd { margin: 0; overflow-wrap: anywhere; }
 .recommendation { margin-top: 10px; background: #f1f3ff; color: var(--primary-dark); padding: 12px 14px; font-size: 13px; line-height: 1.7; border-radius: 10px; }
 [data-system=other]:not(:empty) { font-size: 12px; margin-bottom: 12px; }
 
 .task-note { padding: 8px 18px; background: #fffbeb; color: #92400e; font-size: 13px; }
+
+.threshold-detail { margin-top: 10px; font-size: 12px; color: var(--text-3); }
+.threshold-detail summary { cursor: pointer; }
+.threshold-detail .param, .split-option fieldset { margin-top: 10px; }
+.advanced-split fieldset[hidden] { display: none; }
+
+.advanced-split { border-top: 1px solid var(--border-light); }
+.advanced-split .manual-fields { border-block: 1px solid var(--border-light); }
+.segments [data-preset] { white-space: nowrap; }

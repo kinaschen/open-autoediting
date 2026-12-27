@@ -1,14 +1,13 @@
-import { store } from "./state";
+import { pipelineDefaults, store } from "./state";
 import type { PipelineRequest } from "./types";
 import { escapeHtml } from "./html";
 
 const presets = {
-  精细: [32, 1, 1.2, 3],
-  标准: [50, 1.6, 2, 5],
-  宽松: [65, 2.5, 3, 5],
+  精细: { threshold: 26, minSceneLen: 0.3, hint: "按镜头细分，保留动作跳剪和快速切换的特写。" },
+  智能推荐: { threshold: pipelineDefaults.threshold, minSceneLen: pipelineDefaults.minSceneLen, hint: "按场景切分，尽量保留同一人物的连续讲解和动作。" },
+  粗略: { threshold: 60, minSceneLen: 2, hint: "减少切分，尽量保留完整动作和较长的镜头。" },
 };
-const splitKeys = ["threshold", "minSceneLen", "mergeShorterThan", "boundaryDedupeFrames"] as const;
-const encoders: Record<string, string> = {
+export const encoders: Record<string, string> = {
   auto: "自动选择", libx264: "CPU 软件编码", h264_nvenc: "NVIDIA 硬件加速",
   h264_amf: "AMD 硬件加速", h264_qsv: "Intel 硬件加速", h264_videotoolbox: "macOS 硬件加速",
 };
@@ -17,13 +16,20 @@ const config = store.pipelineConfig;
 const fission = store.fissionConfig;
 
 export function presetName() {
-  return Object.entries(presets).find(([, values]) =>
-    splitKeys.every((key, i) => config[key] === values[i]))?.[0] ?? "自定义";
+  if (config.smartSplit) return "智能推荐";
+  return Object.entries(presets).find(([, preset]) =>
+    preset !== presets.智能推荐 && config.threshold === preset.threshold && config.minSceneLen === preset.minSceneLen)?.[0] ?? "自定义";
+}
+
+export function presetHint() {
+  const preset = presets[presetName() as keyof typeof presets];
+  if (preset) return preset.hint;
+  return "已手动设置切点。选择上方任一模式可恢复预设参数。";
 }
 
 export function applyPreset(name: string) {
-  const values = presets[name as keyof typeof presets];
-  splitKeys.forEach((key, i) => { config[key] = values[i]; });
+  const { threshold, minSceneLen } = presets[name as keyof typeof presets];
+  Object.assign(config, { smartSplit: name === "智能推荐", threshold, minSceneLen, mergeShorterThan: 0, boundaryDedupeFrames: 0 });
 }
 
 type NumberKey = { [K in keyof PipelineRequest]: PipelineRequest[K] extends number ? K : never }[keyof PipelineRequest];
@@ -31,28 +37,51 @@ function field(key: NumberKey | "fissionMiddleCount" | "fissionMaxVideos", label
   const value = key === "fissionMiddleCount" ? fission.middleCount : key === "fissionMaxVideos" ? fission.maxVideos
     : key === "maxSourceRatio" ? Number((config[key] * 100).toFixed(6)) : config[key];
   return `<label class="param"><span>${label}</span><span class="number-box">
-    <input type="number" id="${key}" data-number min="${min}" step="${step}" ${key === "maxSourceRatio" ? 'max="100"' : step === 1 ? 'max="4294967295"' : ""} required value="${escapeHtml(String(value))}">
+    <input type="number" id="${key}" data-number min="${min}" step="${step}" ${key === "maxSourceRatio" || key === "threshold" ? 'max="100"' : step === 1 ? 'max="4294967295"' : ""} required value="${escapeHtml(String(value))}">
     <small>${unit}</small></span></label>`;
+}
+
+function splitOption(key: "mergeShorterThan" | "boundaryDedupeFrames", title: string, hint: string) {
+  const enabled = config[key] > 0;
+  const merge = key === "mergeShorterThan";
+  return `<div class="group split-option">
+    <label class="check"><input type="checkbox" data-option="${key}" ${enabled ? "checked" : ""}>${title}</label>
+    <p>${hint}</p>
+    <fieldset ${enabled ? "" : "hidden disabled"}>
+      ${field(key, merge ? "合并短于" : "最多检查", merge ? "秒" : "帧", merge ? 0.1 : 1, merge ? 0.1 : 1)}
+    </fieldset>
+  </div>`;
 }
 
 function splitSettings() {
   return `<div class="group">
-    <div class="section-label">切片预设</div>
+    <div class="section-label">切片方式</div>
     <div class="segments">${Object.keys(presets).map(name => `<button type="button" data-preset="${name}" aria-pressed="${presetName() === name}">${name}</button>`).join("")}</div>
-    <p>切片和混剪共用这些设置。</p>
+    <p data-preset-hint>${presetHint()}</p>
+  </div>
+  <details class="advanced-split">
+    <summary>高级设置 <span data-custom-split></span></summary>
+    <div class="group">
+      <label class="check"><input type="checkbox" id="manual-cuts" ${config.smartSplit ? "" : "checked"}>手动设置切点</label>
+      <p>手动模式按画面变化切分。关闭后恢复智能推荐，切点至少相隔 1 秒。</p>
+    </div>
+    <fieldset class="manual-fields" ${config.smartSplit ? "hidden disabled" : ""}>
+    <div class="group">
+    ${field("minSceneLen","最小切点间隔","秒",0.1,0.1)}
+    <p>两次切分至少相隔这么久。漏掉短镜头时，先缩短间隔。</p>
   </div>
   <div class="group">
-    ${field("threshold","镜头检测阈值","",0.1,0.1)}
-    <input type="range" id="sensitivity" min="1" max="100" step="0.1" value="${Number(config.threshold)}" aria-label="镜头检测阈值滑杆">
-    <div class="scale"><span>更多切点</span><span>更少切点</span></div>
+    <label class="section-label" for="sensitivity">切点灵敏度</label>
+    <input type="range" id="sensitivity" min="0" max="99.9" step="0.1" value="${100 - config.threshold}">
+    <div class="scale"><span>低 · 更少切点</span><span>高 · 更多切点</span></div>
+    <details class="threshold-detail"><summary>检测阈值 <span data-threshold></span></summary>
+      ${field("threshold","阈值越小，检测越灵敏","",0.1,0.1)}
+    </details>
   </div>
-  <div class="group">
-    <div class="pair">${field("minSceneLen","最短镜头","秒",0.1,0.1)}${field("mergeShorterThan","合并短于","秒",0,0.1)}</div>
-    <p>短于合并时长的片段会并入相邻镜头，设为 0 可关闭。</p>
-  </div>
-  <div class="group">${field("boundaryDedupeFrames","边界去重","帧",0)}
-    <p>减少相邻镜头交界处的重复画面。</p>
-  </div>`;
+    </fieldset>
+  ${splitOption("mergeShorterThan", "合并短片段", "切分后再合并过短的片段。要保留快速换镜，请关闭。")}
+  ${splitOption("boundaryDedupeFrames", "去除边界重复帧", "仅在相邻切片出现重复画面时开启，可能裁掉静止画面。")}
+  </details>`;
 }
 
 function strategy(first: boolean) {
@@ -98,17 +127,20 @@ export function drawer() {
   return `<dialog id="common" aria-labelledby="common-title">
     <div class="card-header"><h2 id="common-title">通用设置</h2><button type="button" class="ghost" data-close aria-label="关闭设置">✕</button></div>
     <div class="drawer-body">
-      <h3>视频编码</h3>
-      <label class="param">编码器<select id="encoder">${Object.entries(encoders).map(([id, name]) => `<option value="${id}" ${config.encoder === id ? "selected" : ""}>${name}</option>`).join("")}</select></label>
+      <div class="encoder-header"><h3>视频编码</h3><button type="button" class="ghost" data-probe>立即检测</button></div>
       <div class="recommendation">
-        <div data-system="auto" role="status">正在使用 FFmpeg 试编码…</div>
         <dl class="hardware" aria-label="系统概述" hidden>
           <dt>处理器</dt><dd data-system="cpu">检测中…</dd>
           <dt>核显</dt><dd data-system="integrated">检测中…</dd>
           <dt>独显</dt><dd data-system="discrete">检测中…</dd>
         </dl>
         <div data-system="other"></div>
+        <div data-system="auto" role="status">正在使用 FFmpeg 试编码…</div>
       </div>
+      <label class="param">编码器<select id="encoder" disabled>
+        <option value="auto">自动选择（推荐）</option>
+        ${config.encoder === "auto" ? "" : `<option selected value="${escapeHtml(config.encoder)}">${encoders[config.encoder]}</option>`}
+      </select></label>
       <div class="section-label">输出质量</div>
       <div class="segments">${Object.entries(qualities).map(([id,name]) => `<button type="button" data-quality="${id}" aria-pressed="${config.quality === id}">${name}</button>`).join("")}</div>
       <hr><label class="check"><input type="checkbox" id="developer-mode" ${store.exportOptions.developerMode ? "checked" : ""}>开发者模式</label>

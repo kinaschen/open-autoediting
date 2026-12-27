@@ -7,6 +7,8 @@ pub struct PipelineRequest {
     pub export: ExportOptions,
     pub input_videos: Vec<String>,
     pub output_root: String,
+    #[serde(default)]
+    pub smart_split: bool,
     pub threshold: f64,
     pub min_scene_len: f64,
     pub merge_shorter_than: f64,
