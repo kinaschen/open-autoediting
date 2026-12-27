@@ -1,6 +1,6 @@
 [project]
 name = "video-engine"
-version = "0.7.5"
+version = "0.8.0"
 license = "MIT"
 description = "Local MP4 shot splitting and batch remix pipeline."
 requires-python = ">=3.10"

@@ -1,3 +1,4 @@
+import { about, credits } from "./credits";
 import { pipelineDefaults, store } from "./state";
 import type { PipelineRequest } from "./types";
 import { escapeHtml } from "./html";
@@ -156,9 +157,10 @@ export function drawer() {
       <div class="segments">${Object.entries(qualities).map(([id,name]) => `<button type="button" data-quality="${id}" aria-pressed="${config.quality === id}">${name}</button>`).join("")}</div>
       <hr><label class="check"><input type="checkbox" id="developer-mode" ${store.exportOptions.developerMode ? "checked" : ""}>开发者模式</label>
       <p>额外导出 CSV 和 JSON 到“开发者报告”目录。报告可能包含本地素材路径。</p>
+      ${about()}
     </div>
     <div class="drawer-footer"><button type="button" data-reset-common>恢复通用默认值</button><button type="button" class="run-btn" data-close>完成</button></div>
-  </dialog>`;
+  </dialog>${credits()}`;
 }
 
 export function summary() {

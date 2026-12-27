@@ -19,6 +19,7 @@ test("import, render progress in place, reopen task and remove inputs", async (t
   const videos = Array.from({ length: 7 }, (_, i) => "D:/素材/视频-" + i + ".mp4");
   const batches = [];
   const requests = [];
+  const openedUrls = [];
   function edit(selector, value, type = "input") {
     const el = find(selector);
     el.value = value;
@@ -39,6 +40,7 @@ test("import, render progress in place, reopen task and remove inputs", async (t
         if (!supported) throw new Error("probe failed");
         return supported;
       case "get_disk_free_space": return 100_000_000_000;
+      case "plugin:opener|open_url": return openedUrls.push(args.url);
       case "plugin:dialog|open": return ["D:/素材"];
       case "collect_input_videos": return { videos, warnings: ["<b>跳过</b>"] };
       case "generate_thumbnails":
@@ -57,6 +59,34 @@ test("import, render progress in place, reopen task and remove inputs", async (t
   assert.equal(find(".mode-btn.active").dataset.mode, "split");
   assert.equal(find("[data-run]").textContent.trim(), "开始切片");
   find("[data-common]").click();
+  assert.ok(find("#common").open);
+  find("[data-credits]").click();
+  assert.ok(find("#credits").open);
+  assert.match(find("#credits").textContent, /PySceneDetect/);
+  const table = find("#credits table");
+  assert.deepEqual(Array.from(table.rows[0].cells, cell => cell.textContent), ["名称", "版本", "作用", "开源协议"]);
+  assert.equal(table.rows.length, 6);
+  for (const row of Array.from(table.rows).slice(1)) {
+    assert.equal(row.cells.length, 4);
+    assert.match(row.cells[1].textContent, /^\d+\./);
+    assert.ok(row.cells[3].querySelector("[data-homepage]"));
+  }
+  assert.doesNotMatch(find("#credits").textContent, /源码许可|TypeScript|Rust|Vite|Python/);
+  assert.deepEqual(openedUrls, []);
+  const { permissions } = JSON.parse(readFileSync("src-tauri/capabilities/default.json", "utf8"));
+  const allowed = permissions.find(p => p.identifier === "opener:allow-open-url").allow;
+  const sites = Array.from(document.querySelectorAll("[data-homepage]"), b => b.dataset.homepage);
+  assert.ok(sites.every(url => allowed.some(entry => entry.url === url)));
+  assert.match(table.rows[2].cells[3].querySelector("button").dataset.homepage, /COPYING.GPLv3$/);
+  find("#credits [data-homepage]").click();
+  assert.deepEqual(openedUrls, ["https://www.scenedetect.com/"]);
+  table.rows[1].cells[3].querySelector("button").click();
+  assert.equal(openedUrls.at(-1), "https://github.com/Breakthrough/PySceneDetect/blob/v" + table.rows[1].cells[1].textContent + "/LICENSE");
+  find("[data-close-credits]").click();
+  assert.equal(find("#credits").open, false);
+  assert.equal(find(".about-row h3").textContent, "混剪工具箱 " + JSON.parse(readFileSync("package.json", "utf8")).version);
+  find(".about-row [data-homepage]").click();
+  assert.equal(openedUrls.at(-1), "https://github.com/kinaschen/open-autoediting");
   assert.ok(find("#common").open);
   assert.ok(find("#encoder").disabled);
   assert.ok(find("[data-probe]").disabled);

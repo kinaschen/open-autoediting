@@ -160,3 +160,26 @@ input[aria-invalid=true] { border-color: #e11d48; }
 .mix-advanced, .advanced-split { border-top: 1px solid var(--border-light); }
 .advanced-split .manual-fields { border-block: 1px solid var(--border-light); }
 .segments [data-preset] { white-space: nowrap; }
+
+.about-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.about-row h3 { display: flex; align-items: baseline; white-space: nowrap; font-size: 14px; }
+.about-row h3 button { font: inherit; height: auto; padding: 0; border: 0; background: transparent; color: var(--primary); box-shadow: none; }
+.about-row h3 button:hover { text-decoration: underline; }
+.about-row small { margin-left: 7px; font-weight: 400; color: var(--text-3); font-size: 13px; }
+#common [data-link-error] { overflow-wrap: anywhere; }
+#credits { width: min(670px, 92vw); max-height: 84vh; border: 0; padding: 0; border-radius: 16px; color: var(--text); box-shadow: 0 20px 60px #0f172a33; }
+#credits[open] { display: flex; flex-direction: column; }
+#credits::backdrop { background: #0f172a45; }
+.credits-body { overflow: auto; padding: 18px 22px 22px; font-size: 14px; }
+#credits .credits-body > p { background: #f1f2ff; color: var(--primary-dark); padding: 14px 16px; border-radius: 10px; line-height: 1.75; margin: 0; }
+#credits table { width: 100%; margin-top: 18px; border-spacing: 0; text-align: left; font-size: 13px; color: var(--text-2); }
+#credits th, #credits td { padding: 13px 10px; border-bottom: 1px solid var(--border); }
+#credits thead th { padding-block: 9px; background: #f6f7fb; font-weight: 600; color: var(--text-3); }
+#credits thead th:first-child { border-radius: 8px 0 0 8px; }
+#credits thead th:last-child { border-radius: 0 8px 8px 0; }
+#credits tbody tr:last-child > * { border: none; }
+#credits tbody tr:hover { background: #fafaff; }
+#credits td:first-of-type { font-variant-numeric: tabular-nums; }
+#credits table button { height: auto; padding: 0; background: none; border: 0; box-shadow: none; font: inherit; color: var(--primary); white-space: nowrap; }
+#credits table button:hover { text-decoration: underline; }
+#credits [role=status] { user-select: text; overflow-wrap: anywhere; }

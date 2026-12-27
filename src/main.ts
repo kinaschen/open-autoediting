@@ -1,3 +1,4 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { bindVideoControls } from "./videos";
@@ -202,6 +203,19 @@ app.addEventListener("click", async (e) => {
   if (data.mode && data.mode !== store.mode && !store.running && !store.importingVideos) {
     store.setMode(data.mode as Mode);
     app.querySelector(".param-body")!.scrollTop = 0;
+    return;
+  }
+  if (data.credits !== undefined || data.closeCredits !== undefined || data.homepage) {
+    const credits = app.querySelector<HTMLDialogElement>("#credits")!;
+    if (data.closeCredits !== undefined) return credits.close();
+    const error = btn.closest("dialog")!.querySelector<HTMLElement>("[data-link-error]")!;
+    error.textContent = "";
+    if (data.homepage) {
+      const url = data.homepage;
+      return openUrl(url).catch(() => { error.textContent = "无法打开浏览器，请访问 " + url; });
+    }
+    credits.showModal();
+    credits.querySelector(".credits-body")!.scrollTop = 0;
     return;
   }
   if (data.common !== undefined) {

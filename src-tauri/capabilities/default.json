@@ -2,10 +2,53 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default permissions for the main desktop window.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-request-user-attention",
-    "dialog:allow-open"
+    "dialog:allow-open",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://www.scenedetect.com/"
+        },
+        {
+          "url": "https://github.com/Breakthrough/PySceneDetect/blob/v0.7.4/LICENSE"
+        },
+        {
+          "url": "https://ffmpeg.org/"
+        },
+        {
+          "url": "https://opencv.org/"
+        },
+        {
+          "url": "https://opencv.org/license/"
+        },
+        {
+          "url": "https://numpy.org/"
+        },
+        {
+          "url": "https://numpy.org/doc/stable/license.html"
+        },
+        {
+          "url": "https://tauri.app/"
+        },
+        {
+          "url": "https://github.com/tauri-apps/tauri#licenses"
+        },
+        {
+          "url": "https://github.com/kinaschen/open-autoediting"
+        },
+        {
+          "url": "https://github.com/FFmpeg/FFmpeg/blob/master/COPYING.GPLv2"
+        },
+        {
+          "url": "https://github.com/FFmpeg/FFmpeg/blob/master/COPYING.GPLv3"
+        }
+      ]
+    }
   ]
 }

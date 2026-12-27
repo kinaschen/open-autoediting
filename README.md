@@ -4,7 +4,7 @@
 
 open-autoediting 是一款本地 MP4 视频处理工具。桌面端使用 Tauri，视频处理由 Python、PySceneDetect 和 FFmpeg 完成。安装后可离线使用，无需配置 API 密钥。
 
-源码版本：`0.7.5`
+源码版本：`0.8.0`
 
 [使用指南](docs/user-guide.md) · [开发与调试](CONTRIBUTING.md) · [架构](docs/architecture.md) · [切片算法](docs/scene-detection.md) · [测试计划](docs/test-plan.md) · [打包与发布](docs/packaging.md)
 
@@ -423,6 +423,12 @@ docs/test-plan.md            真机冒烟测试清单
 CHANGELOG.md                 版本记录
 ```
 
+## 致谢
+
+感谢 Brandon Castellano 和 [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) 的所有贡献者。本项目使用 PySceneDetect 检测候选切点，部分功能设计也参考了该项目。
+
+PySceneDetect 采用 BSD-3-Clause 许可证，详见[版权声明和许可全文](THIRD_PARTY_NOTICES.md#pyscenedetect)。
+
 ## 许可和贡献
 
-项目源码采用 [MIT 协议](LICENSE)。随安装包分发的 FFmpeg、Python 运行时等组件使用各自的许可，详见[第三方组件清单](THIRD_PARTY_NOTICES.md)。提交问题和改动前请阅读[贡献指南](CONTRIBUTING.md)。
+项目自有源码采用 [MIT 协议](LICENSE)。随安装包分发的 FFmpeg、Python 运行时等组件使用各自的许可，详见[第三方组件清单](THIRD_PARTY_NOTICES.md)。提交问题和改动前请阅读[贡献指南](CONTRIBUTING.md)。
