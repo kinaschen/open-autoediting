@@ -1,0 +1,108 @@
+name: Desktop Release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: check
+        run: |
+          npm run check:version
+          version=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: windows-installer
+            path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          - os: macos-15
+            target: aarch64-apple-darwin
+            artifact: macos-installer
+            path: release/*.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      UV_PYTHON: '3.12'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: astral-sh/setup-uv@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: uv --project engine sync --frozen
+      - if: runner.os == 'Windows'
+        run: ./scripts/setup_ffmpeg.ps1
+      - name: Build video engine
+        run: uv --project engine run --frozen python scripts/build_engine.py --target ${{ matrix.target }}
+      - name: Verify bundled engine
+        shell: bash
+        run: |
+          engine="bin/${{ matrix.target }}/video-engine"
+          test ! -f "$engine/_internal/.env"
+          "$engine/video-engine" --help
+      - if: runner.os == 'Windows'
+        run: npx tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.win-x64.conf.json
+      - if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          npm run tauri:build:mac-arm64
+          hdiutil verify release/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  draft:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: desktop-release-${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-installer'
+          merge-multiple: true
+          path: release
+      - name: Upload both installers and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/upload_release.sh

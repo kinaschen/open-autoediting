@@ -4,7 +4,7 @@
 
 open-autoediting 是一款本地 MP4 视频处理工具。桌面端使用 Tauri，视频处理由 Python、PySceneDetect 和 FFmpeg 完成。安装后可离线使用，无需配置 API 密钥。
 
-当前版本：`0.6.6`
+当前版本：`0.7.0`
 
 普通用户请直接阅读：[《open-autoediting 用户使用指南》](docs/user-guide.md)。
 
@@ -350,39 +350,32 @@ PYTHONPATH=engine uv --project engine run --frozen --python 3.12 python -m unitt
 
 ## 打包
 
-macOS arm64 构建会自动准备 FFmpeg 和 FFprobe。首次构建需要联网，开发时也可单独运行 `bash scripts/setup_ffmpeg_mac.sh`。
+### 本地打包当前平台
+
+准备好[构建环境](docs/packaging.md)后，在项目根目录运行以下命令。macOS 首次使用前先运行 `npm ci`。
 
 ```bash
-uv --project engine --cache-dir engine/.uv-cache sync --frozen
-npm run build:engine:mac-arm64
-npm run tauri:build:mac-arm64
+npm run release:local
 ```
 
-产物：
+脚本根据 Node.js 的系统和架构选择打包流程，使用当前工作区代码，包含未提交的修改。首次构建需要联网下载依赖，不会触发 GitHub Actions 或上传安装包。同版本安装包会被覆盖。
 
-```text
-release/open-autoediting_<version>_aarch64.dmg
-```
+| 平台 | 输出文件 |
+| --- | --- |
+| macOS ARM64 | `release/open-autoediting_<version>_aarch64.dmg` |
+| Windows x64 | `release/混剪工具箱_<version>_x64-setup.exe` |
 
-Windows x86_64 本地打包需要 Node.js、uv、Rust MSVC x64、Visual Studio C++ 构建工具和 Windows SDK。
+### GitHub Actions 双平台发版
 
-```powershell
-npm run release:windows:local
-```
+推送与 `package.json` 版本一致的 `v<版本>` 标签，或在 Actions → Desktop Release 手动运行。Windows x64 和 macOS ARM64 并行构建，成功后将 EXE、DMG 和各自的 SHA-256 校验文件上传至同一份 Release 草稿，测试后手动发布。
 
-脚本安装项目依赖，缺少 FFmpeg 时自动下载，重新构建引擎和桌面端，将安装包放到 `release/`。安装包不包含本地服务配置。
-
-Windows x86_64 远程打包需要 Bash 和已登录的 GitHub CLI。GitHub Actions 使用远端代码构建安装包，脚本将其下载到 `release/`。测试本地改动请使用 `release:windows:local`。
+也可用 Bash 和已登录的 GitHub CLI 触发当前分支的远端构建并下载两个安装包到 `release/`。
 
 ```bash
-npm run release:windows
+npm run release:desktop
 ```
 
-该命令会触发 GitHub Actions 的 `Build Windows` workflow，等待完成后把 NSIS 安装包下载到：
-
-```text
-release/混剪工具箱_<version>_x64-setup.exe
-```
+原命令 `npm run release:windows` 同样触发双平台构建，只下载 Windows 安装包。
 
 完整发布说明见 [docs/packaging.md](docs/packaging.md)，发包前测试见 [docs/test-plan.md](docs/test-plan.md)。
 

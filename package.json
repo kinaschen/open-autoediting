@@ -1,7 +1,7 @@
 {
   "name": "open-autoediting",
   "license": "MIT",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,9 @@
     "tauri:build": "tauri build",
     "tauri:build:mac-arm64": "bash scripts/build_mac.sh",
     "tauri:build:windows-x64": "tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.win-x64.conf.json && mkdir -p release && cp src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe release/",
-    "release:windows": "bash scripts/build_windows_release.sh",
+    "release:local": "node scripts/build_local.js",
+    "release:desktop": "bash scripts/build_release.sh",
+    "release:windows": "bash scripts/build_release.sh windows",
     "release:windows:local": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows_local.ps1"
   },
   "dependencies": {

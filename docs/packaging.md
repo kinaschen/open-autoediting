@@ -52,6 +52,10 @@ git status --short
 
 Python 引擎版本在 `engine/pyproject.toml` 中独立维护。安装包文件名使用桌面版本号。
 
+## 本地打包当前平台
+
+按下方说明准备环境后，运行 `npm run release:local`。macOS ARM64 首次需先执行 `npm ci`，随后统一命令会依次构建 Python 引擎和 DMG。Windows x64 会调用 `release:windows:local`，自动安装依赖并生成 EXE。平台按 Node.js 运行时识别，Apple Silicon 请使用原生 ARM64 版 Node.js。同版本安装包会被覆盖。
+
 ## macOS arm64
 
 ### 前置条件
@@ -105,43 +109,17 @@ npm.cmd run release:windows:local
 
 本地打包使用当前工作区，包含未提交的修改。首次构建需要联网下载依赖，不需要云服务凭据，也不会上传文件。下载 FFmpeg 压缩包后，脚本会在解压前核对 SHA256。
 
-### GitHub Actions 远程打包
+## GitHub Actions 双平台发版
 
-Windows 安装包通过 `.github/workflows/build-windows.yml` 在 `windows-latest` 构建。工作流会：
+将 `.github/workflows/release.yml` 合入默认分支后，任选一种方式触发 Desktop Release。
 
-1. 安装 Node.js 22、uv 和 Rust stable。
-2. 执行 `npm ci` 和 `uv --project engine sync --frozen --python 3.12`。
-3. 下载 Windows FFmpeg 8.1.1 essentials。
-4. 在 Windows 上构建 Python sidecar。
-5. 构建 Tauri x64 NSIS 安装包。
-6. 在私有仓库额外保存名为 `windows-installer` 的 artifact。将安装包和同名 `.sha256` 文件上传至 `v<版本>` 的草稿 Release。若该版本已公开，工作流会停止，避免覆盖已发布的文件。
+- 在 Actions 页面手动运行，选择已推送的分支。
+- 推送版本标签，例如版本为 0.6.7 时运行 `git tag v0.6.7 && git push origin v0.6.7`。标签必须与 package.json 一致。
+- 使用已登录的新版 GitHub CLI 和 Bash 运行 `npm run release:desktop`，等待完成并下载两个安装包至 `release/`。`npm run release:windows` 只下载 EXE，仍构建两个平台。两条命令均使用当前分支的远端提交。
 
-### 一键触发并下载
+工作流先执行 `npm run check:version`，然后用 Windows x64 和 macOS ARM64 分别构建引擎、验证启动并打包。Mac 使用临时签名，未公证。各平台的 Actions 构建产物保留 1 天，公开仓库的构建产物在草稿发布前也可被有读取权限的用户下载。
 
-前置条件：
-
-- 已安装并登录 GitHub CLI `gh`。
-- 当前分支和待发布提交已 push。
-- 远端仓库允许手动触发 `Build Windows` workflow。
-
-运行：
-
-```bash
-npm run release:windows
-```
-
-脚本会触发工作流，等待结束后下载当前版本的 open-autoediting 安装包到 `release/`。
-
-### 手动触发
-
-```bash
-gh workflow run build-windows.yml
-gh run list --workflow=build-windows.yml --limit=5
-gh run watch <run-id>
-gh run download <run-id> -n windows-installer -D release/
-```
-
-不要在 macOS 上尝试生成 Windows PyInstaller exe 或 MSVC Tauri 产物。
+两边成功后，工作流使用 GitHub 自带令牌创建或更新同版本草稿，上传 EXE、DMG 和各自的 `.sha256` 文件。若已有同名标签指向其他提交，或版本已经发布，工作流会停止。检查安装包和发布说明后，在 GitHub Releases 手动发布。
 
 ## 发包前检查
 
