@@ -194,6 +194,8 @@ fn read_stream<R: Read + Send + 'static>(
 #[cfg(all(test, windows))]
 #[test]
 fn cancellation_releases_workspace_without_removing_existing_files() {
+    use std::time::{Duration, Instant};
+
     let root = tempfile::tempdir().unwrap();
     let existing = root.path().join("previous.mp4");
     std::fs::write(&existing, b"old").unwrap();
@@ -206,21 +208,29 @@ fn cancellation_releases_workspace_without_removing_existing_files() {
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            "$f = [IO.File]::Create('partial.mp4'); Start-Sleep -Seconds 15; $f.Close()",
+            "$ErrorActionPreference = 'Stop'; $f = [IO.File]::Create('partial.mp4'); Start-Sleep -Seconds 30; $f.Close()",
         ])
         .spawn()
         .unwrap();
     let partial = work.path().join("partial.mp4");
-    for _ in 0..100 {
-        if partial.exists() {
-            break;
+    let start = Instant::now();
+    let timeout = Duration::from_secs(15);
+    while !partial.exists() && start.elapsed() < timeout {
+        if let Some(status) = child.try_wait().unwrap() {
+            panic!(
+                "PowerShell exited before cancellation after {:?} with {status}, expected {partial:?}",
+                start.elapsed()
+            );
         }
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        thread::sleep(Duration::from_millis(50));
     }
     let ready = partial.exists();
     terminate_process_tree(child.id()).unwrap();
     assert!(!child.wait().unwrap().success());
-    assert!(ready);
+    assert!(
+        ready,
+        "PowerShell did not create {partial:?} within {timeout:?}"
+    );
     work.close().unwrap();
     assert!(!partial.exists());
     assert_eq!(std::fs::read(existing).unwrap(), b"old");
