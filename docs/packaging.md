@@ -119,6 +119,8 @@ npm.cmd run release:windows:local
 
 工作流先执行 `npm run check:version`，然后用 Windows x64 和 macOS ARM64 分别构建引擎、验证启动并打包。Mac 使用临时签名，未公证。各平台的 Actions 构建产物保留 1 天，公开仓库的构建产物在草稿发布前也可被有读取权限的用户下载。
 
+GitHub Release 中的 Windows 安装包使用 `open-autoediting_<version>_x64-setup.exe`，避免中文文件名在上传时被截断。本地构建和 Actions 构建产物仍使用中文名。
+
 两边成功后，工作流使用 GitHub 自带令牌创建或更新同版本草稿，上传 EXE、DMG 和各自的 `.sha256` 文件。若已有同名标签指向其他提交，或版本已经发布，工作流会停止。检查安装包和发布说明后，在 GitHub Releases 手动发布。
 
 ## 发包前检查

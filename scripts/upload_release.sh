@@ -10,8 +10,11 @@ if git show-ref --verify --quiet "refs/tags/$tag" && [[ $(git rev-parse "refs/ta
 fi
 
 cd release
+# GitHub strips non-ASCII characters from uploaded filenames.
+windows="open-autoediting_${version}_x64-setup.exe"
+cp "${product}_${version}_x64-setup.exe" "$windows"
 assets=()
-for file in "${product}_${version}_x64-setup.exe" "open-autoediting_${version}_aarch64.dmg"; do
+for file in "$windows" "open-autoediting_${version}_aarch64.dmg"; do
   test -s "$file" || { echo "Missing installer: $file" >&2; exit 1; }
   sha256sum "$file" > "$file.sha256"
   assets+=("$file" "$file.sha256")
