@@ -49,3 +49,8 @@ sidecars/x86_64-pc-windows-msvc/
 .vscode/
 .idea/
 .playwright-mcp/
+
+# 本地项目笔记与自动生成的依赖清单
+/AGENTS.md
+/docs/dependencies-windows.md
+/docs/test-plan.md

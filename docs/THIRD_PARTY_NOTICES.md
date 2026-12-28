@@ -1,6 +1,6 @@
 # 第三方组件与发布核对
 
-[Windows x64 依赖清单](docs/dependencies-windows.md)列出 npm 锁文件、Windows 目标的 Cargo 依赖和 Python 3.12 构建环境声明的许可证。清单包含开发工具和可选包，最终分发范围应以解包后的安装程序为准。
+按文末的[复核步骤](#复核方式)可在本地生成 Windows x64 依赖清单 `docs/dependencies-windows.md`。清单列出 npm 锁文件、Windows 目标的 Cargo 依赖和 Python 3.12 构建环境声明的许可证。清单包含开发工具和可选包，最终分发范围应以解包后的安装程序为准。
 
 ## 随应用分发的组件
 
@@ -58,4 +58,4 @@ tools/ffmpeg/bin/ffprobe.exe -L
 tools/ffmpeg/bin/ffmpeg.exe -buildconf
 ```
 
-本文件是发布审查记录。实际安装包的许可文本、版权声明和对应源码仍需逐项核对并随发布提供。项目自有源码采用 MIT 协议，见 LICENSE。
+本文件是发布审查记录。实际安装包的许可文本、版权声明和对应源码仍需逐项核对并随发布提供。项目自有源码采用 MIT 协议，见 [LICENSE](../LICENSE)。

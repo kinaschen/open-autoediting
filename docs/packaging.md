@@ -59,7 +59,7 @@ git status --short
 git diff HEAD -- package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock engine/pyproject.toml engine/uv.lock
 ```
 
-npm 更新 `package.json` 和 `package-lock.json`。项目的 `version` 脚本调用 `scripts/bump-version.js`，同步并暂存 Cargo 和 Python 的四个版本文件。检查六个文件，更新 README、使用指南和 CHANGELOG，再提交。不要在只想推送分支时运行远程打包脚本。
+npm 更新 `package.json` 和 `package-lock.json`。项目的 `version` 脚本调用 `scripts/bump-version.js`，同步并暂存 Cargo 和 Python 的四个版本文件。检查六个文件，按需更新使用指南后提交。发布前在 GitHub Release 草稿中填写本版变化、兼容性和已知问题。不要在只想推送分支时运行远程打包脚本。
 
 ## 本地打包当前平台
 
@@ -169,17 +169,7 @@ git status --short
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-然后分别用最终 DMG 和 NSIS 安装包执行 [test-plan.md](test-plan.md)。
-
-至少确认：
-
-1. 安装包文件名和应用内版本一致。
-2. 安装后不依赖系统 Python、uv、ffmpeg。
-3. 点击导入和拖拽导入均可用。
-4. 切片、混剪和裂变都能完成，无音轨 MP4 可以正常切片。
-5. 中文路径、特殊字符文件名和日志显示正常。
-6. 打开输出文件夹指向本次真实输出。
-7. 自动模式下硬件编码失败时能回退到 `libx264`。
+按贡献指南中的[安装包验收要求](CONTRIBUTING.md#安装包验收)测试最终发布附件。
 
 ## 常见问题
 
@@ -206,3 +196,32 @@ sidecar 必须由 Windows 构建。检查处理日志中是否出现“正在准
 ### 重装后仍像旧版本
 
 正式应用会把引擎同步到 App Data。保留完整启动日志，并检查新安装包是否确实包含更新后的 sidecar zip、Python 脚本和版本号。
+
+## 内置 FFmpeg 的查找与替换
+
+Windows x64 使用 [Gyan 8.1.1 essentials](https://www.gyan.dev/ffmpeg/builds/)，macOS arm64 使用 @motionharness/media-darwin-arm64@1.0.0 提供的 FFmpeg 和 FFprobe 9.0.2。详见[第三方组件清单](THIRD_PARTY_NOTICES.md)。
+
+Python 脚本在 Windows 下按下面顺序查找：
+
+1. `FFMPEG_BIN` / `FFPROBE_BIN`
+2. `tools/ffmpeg/bin/`
+3. `tools/ffmpeg/`
+4. `bin/`
+5. 系统 `PATH`
+
+Python 脚本在 macOS 下按下面顺序查找：
+
+1. `FFMPEG_BIN` / `FFPROBE_BIN`
+2. Homebrew 或系统 `PATH`
+3. `tools/ffmpeg/bin/`
+4. `tools/ffmpeg/`
+5. `bin/`
+
+对于已打包的 Tauri 应用，`tools/ffmpeg/bin/` 会被复制到应用的 engine workspace，并通过 `FFMPEG_BIN` / `FFPROBE_BIN` 显式传给 Python sidecar。这样可以避免用户机器上的 PATH、Homebrew、winget 或旧版 ffmpeg 影响处理结果。
+
+替换内置版本时需要同时确认：
+
+1. 文件名仍然是 `ffmpeg` / `ffprobe` 或 `ffmpeg.exe` / `ffprobe.exe`。
+2. macOS 文件有可执行权限。
+3. Windows 文件来自 x86_64 构建。
+4. 真机测试中缩略图、切片、混剪都能正常调用 ffmpeg/ffprobe。

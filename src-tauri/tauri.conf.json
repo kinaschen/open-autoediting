@@ -37,7 +37,7 @@
     ],
     "resources": [
       "../LICENSE",
-      "../THIRD_PARTY_NOTICES.md",
+      "../docs/THIRD_PARTY_NOTICES.md",
       "../engine/config.yaml",
       "../engine/pyproject.toml",
       "../engine/uv.lock",
